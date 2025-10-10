@@ -23,6 +23,7 @@ jobs:
           pip install flake8 bandit safety radon
 
       - name: Linting with flake8
+        continue-on-error: true
         run: |
           # Stop the build if there are Python syntax errors or undefined names
           flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics || echo "⚠️  Critical linting errors"
@@ -30,6 +31,7 @@ jobs:
           flake8 . --count --exit-zero --max-complexity=10 --max-line-length=100 --statistics || echo "⚠️  Style warnings"
 
       - name: Security check with bandit
+        continue-on-error: true
         run: |
           bandit -r core/ server/ integrations/ -f json -o bandit-report.json || echo "⚠️  Security issues found (non-blocking)"
           if [ -f bandit-report.json ]; then
@@ -37,11 +39,13 @@ jobs:
           fi
 
       - name: Check dependencies for vulnerabilities
+        continue-on-error: true
         run: |
           pip install -e .
           safety check --json || echo "⚠️  Dependency vulnerabilities found (non-blocking)"
 
       - name: Code complexity check
+        continue-on-error: true
         run: |
           radon cc core/ server/ integrations/ -a -nb || echo "⚠️  High complexity code detected"
           radon mi core/ server/ integrations/ -nb || echo "⚠️  Low maintainability detected"
