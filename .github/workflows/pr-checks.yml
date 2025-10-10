@@ -41,7 +41,7 @@ jobs:
       - name: Check dependencies for vulnerabilities
         continue-on-error: true
         run: |
-          pip install -e .
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
           safety check --json || echo "⚠️  Dependency vulnerabilities found (non-blocking)"
 
       - name: Code complexity check
