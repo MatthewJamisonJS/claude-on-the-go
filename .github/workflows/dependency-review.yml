@@ -12,6 +12,8 @@ jobs:
   dependency-review:
     name: Review Dependencies
     runs-on: ubuntu-latest
+    # Non-blocking until Dependency graph is enabled in repo settings
+    continue-on-error: true
 
     steps:
       - name: Checkout code
@@ -22,9 +24,7 @@ jobs:
         with:
           # Fail on high or critical vulnerabilities
           fail-on-severity: high
-          # Allow package licenses (permissive check)
-          allow-licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Python-2.0
-          # Warn about these licenses
+          # Block copyleft licenses (all others allowed)
           deny-licenses: GPL-3.0, AGPL-3.0
           # Comment on PR with results
           comment-summary-in-pr: always

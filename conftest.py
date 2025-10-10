@@ -1,8 +1,10 @@
 """
 Shared pytest configuration and fixtures
 """
-import pytest
+
 import asyncio
+
+import pytest
 
 
 @pytest.fixture(scope="session")
@@ -23,4 +25,5 @@ def backend_url():
     Can be overridden with environment variable.
     """
     import os
+
     return os.getenv("TEST_BACKEND_URL", "ws://localhost:8000/ws")
