@@ -15,8 +15,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
 from network_utils import print_startup_banner
 from parsers import parse_terminal_config
-from security import (AuthManager, RateLimiter, redact_logs, sanitize_input,
-                      validate_message)
+from security import AuthManager, RateLimiter, redact_logs, sanitize_input, validate_message
 from session_manager import SessionManager
 
 app = FastAPI(title="Claude-onTheGo Backend")
