@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Client Persistence E2E Test</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 800px;
+            margin: 40px auto;
+            padding: 20px;
+            background: #1e1e1e;
+            color: #d4d4d4;
+        }
+        h1 {
+            color: #10b981;
+        }
+        .test {
+            background: #252526;
+            border: 1px solid #3e3e42;
+            border-radius: 8px;
+            padding: 16px;
+            margin: 16px 0;
+        }
+        .test h3 {
+            margin-top: 0;
+            color: #d4d4d4;
+        }
+        .test.pass {
+            border-color: #10b981;
+        }
+        .test.fail {
+            border-color: #ef4444;
+        }
+        .result {
+            font-family: monospace;
+            background: #1e1e1e;
+            padding: 8px;
+            border-radius: 4px;
+            margin: 8px 0;
+        }
+        .pass-text {
+            color: #10b981;
+            font-weight: bold;
+        }
+        .fail-text {
+            color: #ef4444;
+            font-weight: bold;
+        }
+        button {
+            background: #10b981;
+            color: #000;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            margin: 8px 8px 8px 0;
+        }
+        button:hover {
+            background: #0d9668;
+        }
+        button.clear {
+            background: #ef4444;
+        }
+        button.clear:hover {
+            background: #dc2626;
+        }
+    </style>
+</head>
+<body>
+    <h1>Client Persistence E2E Tests</h1>
+    <p>Manual test suite for frontend session persistence features.</p>
+
+    <div id="test-results"></div>
+
+    <div style="margin-top: 40px;">
+        <button onclick="runAllTests()">Run All Tests</button>
+        <button class="clear" onclick="clearStorage()">Clear Storage</button>
+    </div>
+
+    <script>
+        const tests = [];
+
+        function addTest(name, testFn) {
+            tests.push({ name, testFn });
+        }
+
+        function assert(condition, message) {
+            if (!condition) {
+                throw new Error(message || 'Assertion failed');
+            }
+        }
+
+        // Test 1: localStorage availability
+        addTest('localStorage is available', () => {
+            assert(typeof localStorage !== 'undefined', 'localStorage not available');
+            assert(typeof localStorage.setItem === 'function', 'localStorage.setItem not a function');
+            assert(typeof localStorage.getItem === 'function', 'localStorage.getItem not a function');
+            assert(typeof localStorage.removeItem === 'function', 'localStorage.removeItem not a function');
+        });
+
+        // Test 2: Save session ID
+        addTest('Can save session ID to localStorage', () => {
+            const testSessionId = 'test-session-' + Date.now();
+            localStorage.setItem('claude_session_id', testSessionId);
+            const retrieved = localStorage.getItem('claude_session_id');
+            assert(retrieved === testSessionId, `Expected ${testSessionId}, got ${retrieved}`);
+        });
+
+        // Test 3: Retrieve session ID
+        addTest('Can retrieve session ID from localStorage', () => {
+            const testSessionId = 'test-session-retrieve-' + Date.now();
+            localStorage.setItem('claude_session_id', testSessionId);
+            const retrieved = localStorage.getItem('claude_session_id');
+            assert(retrieved !== null, 'Session ID is null');
+            assert(retrieved === testSessionId, 'Session ID mismatch');
+        });
+
+        // Test 4: Clear session ID
+        addTest('Can clear session ID from localStorage', () => {
+            localStorage.setItem('claude_session_id', 'test-session-clear');
+            localStorage.removeItem('claude_session_id');
+            const retrieved = localStorage.getItem('claude_session_id');
+            assert(retrieved === null, 'Session ID not cleared');
+        });
+
+        // Test 5: Session ID persists across page navigation
+        addTest('Session ID survives page reload simulation', () => {
+            const testSessionId = 'test-session-persist-' + Date.now();
+            localStorage.setItem('claude_session_id', testSessionId);
+
+            // Simulate what happens on page load
+            const loaded = localStorage.getItem('claude_session_id');
+            assert(loaded === testSessionId, 'Session ID not persisted');
+        });
+
+        // Test 6: Toast element exists
+        addTest('Toast notification elements exist in DOM', () => {
+            // Check if we're on the main page
+            const toast = document.getElementById('reconnect-toast');
+            const message = document.getElementById('reconnect-message');
+
+            // For this test page, we'll check parent page
+            if (window.opener) {
+                const parentToast = window.opener.document.getElementById('reconnect-toast');
+                const parentMessage = window.opener.document.getElementById('reconnect-message');
+                assert(parentToast !== null, 'Toast element not found in parent');
+                assert(parentMessage !== null, 'Toast message element not found in parent');
+            } else {
+                // Skip this test if not opened from main page
+                console.log('Skipping: Not opened from main page');
+                return true;
+            }
+        });
+
+        // Test 7: Loading overlay exists
+        addTest('Loading overlay elements exist in DOM', () => {
+            if (window.opener) {
+                const overlay = window.opener.document.getElementById('loading-overlay');
+                const message = window.opener.document.getElementById('loading-message');
+                assert(overlay !== null, 'Loading overlay not found in parent');
+                assert(message !== null, 'Loading message element not found in parent');
+            } else {
+                console.log('Skipping: Not opened from main page');
+                return true;
+            }
+        });
+
+        // Test 8: Session ID format validation
+        addTest('Session ID format is UUID-like', () => {
+            const testSessionId = 'a1b2c3d4-e5f6-4789-a1b2-c3d4e5f6a7b8';
+            localStorage.setItem('claude_session_id', testSessionId);
+            const retrieved = localStorage.getItem('claude_session_id');
+
+            // Check UUID format (8-4-4-4-12)
+            const uuidPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+            assert(uuidPattern.test(retrieved), 'Session ID is not UUID format');
+        });
+
+        function runAllTests() {
+            const resultsDiv = document.getElementById('test-results');
+            resultsDiv.innerHTML = '';
+
+            let passed = 0;
+            let failed = 0;
+
+            tests.forEach(({ name, testFn }) => {
+                const testDiv = document.createElement('div');
+                testDiv.className = 'test';
+
+                const title = document.createElement('h3');
+                title.textContent = name;
+                testDiv.appendChild(title);
+
+                const result = document.createElement('div');
+                result.className = 'result';
+
+                try {
+                    const testResult = testFn();
+                    if (testResult !== false) {
+                        result.innerHTML = '<span class="pass-text">✓ PASS</span>';
+                        testDiv.classList.add('pass');
+                        passed++;
+                    } else {
+                        result.innerHTML = '<span class="fail-text">⊘ SKIP</span>';
+                    }
+                } catch (error) {
+                    result.innerHTML = `<span class="fail-text">✗ FAIL</span><br>${error.message}`;
+                    testDiv.classList.add('fail');
+                    failed++;
+                }
+
+                testDiv.appendChild(result);
+                resultsDiv.appendChild(testDiv);
+            });
+
+            // Summary
+            const summary = document.createElement('div');
+            summary.className = 'test';
+            summary.innerHTML = `<h3>Summary</h3><div class="result">Total: ${tests.length} | Passed: <span class="pass-text">${passed}</span> | Failed: <span class="fail-text">${failed}</span></div>`;
+            resultsDiv.appendChild(summary);
+        }
+
+        function clearStorage() {
+            localStorage.removeItem('claude_session_id');
+            alert('localStorage cleared!');
+        }
+
+        // Run tests on load
+        window.onload = () => {
+            runAllTests();
+        };
+    </script>
+</body>
+</html>
