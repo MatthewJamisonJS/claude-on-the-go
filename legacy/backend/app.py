@@ -118,7 +118,9 @@ class ConnectionManager:
 
         # Push notifications (optional - enabled via env vars)
         self.notification_service = NotificationService()
-        self.prompt_detector = PromptDetector(debounce_seconds=30.0) if self.notification_service.enabled else None
+        self.prompt_detector = (
+            PromptDetector(debounce_seconds=30.0) if self.notification_service.enabled else None
+        )
 
     def _log(self, message: str):
         """Log with optional redaction"""

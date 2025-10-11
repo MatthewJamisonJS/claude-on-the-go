@@ -217,9 +217,7 @@ class TelegramNotifier(Notifier):
 
         # Add inline button if URL provided
         if url:
-            payload["reply_markup"] = {
-                "inline_keyboard": [[{"text": "Open Claude", "url": url}]]
-            }
+            payload["reply_markup"] = {"inline_keyboard": [[{"text": "Open Claude", "url": url}]]}
 
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
@@ -294,9 +292,7 @@ class NotificationService:
             return False
 
         # Send to all notifiers in parallel
-        tasks = [
-            notifier.send(title, message, priority, url) for notifier in self.notifiers
-        ]
+        tasks = [notifier.send(title, message, priority, url) for notifier in self.notifiers]
 
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
@@ -327,9 +323,7 @@ class NotificationService:
             url=session_url,
         )
 
-    async def notify_command_complete(
-        self, command: str, duration_seconds: float
-    ) -> bool:
+    async def notify_command_complete(self, command: str, duration_seconds: float) -> bool:
         """
         Send notification when a long-running command completes.
 
@@ -341,9 +335,7 @@ class NotificationService:
             True if notification sent successfully
         """
         duration_str = (
-            f"{duration_seconds:.1f}s"
-            if duration_seconds < 60
-            else f"{duration_seconds/60:.1f}m"
+            f"{duration_seconds:.1f}s" if duration_seconds < 60 else f"{duration_seconds/60:.1f}m"
         )
 
         return await self.send(
