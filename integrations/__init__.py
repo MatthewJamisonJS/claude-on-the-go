@@ -7,8 +7,8 @@ remote access, and QR code generation.
 
 from .notifications import (
     NotificationService,
-    PushoverNotifier,
     NtfyNotifier,
+    PushoverNotifier,
     TelegramNotifier,
 )
 from .prompt_detector import PromptDetector
