@@ -174,28 +174,79 @@ sequenceDiagram
     end
 ```
 
-#### 3. Session Reconnection
+#### 3. Session Reconnection (v1.1+)
 
 ```mermaid
 sequenceDiagram
     participant Browser
     participant ConnMgr as Connection Manager
-    participant SessionMgr as Session Manager
-    participant Claude as Claude Wrapper
+    participant SessionStore
+    participant PTYManager
+    participant SQLite
 
     Browser->>ConnMgr: connect(websocket, session_id)
-    ConnMgr->>SessionMgr: get_session(session_id)
+    ConnMgr->>SessionStore: get_session(session_id)
 
     alt Session exists and not expired
-        SessionMgr-->>ConnMgr: Return Session
-        ConnMgr->>ConnMgr: Reattach to Claude process
-        ConnMgr-->>Browser: Reconnected (PID: 1234)
+        SessionStore->>SQLite: Load session metadata
+        SQLite-->>SessionStore: Session data
+        SessionStore-->>ConnMgr: Return Session
+
+        ConnMgr->>SessionStore: get_history(session_id)
+        SessionStore->>SQLite: Load history blob
+        SQLite-->>SessionStore: Compressed history
+        SessionStore->>SessionStore: Decompress if needed
+        SessionStore-->>ConnMgr: Full history
+
+        ConnMgr-->>Browser: Replay history (scrollback)
+        ConnMgr->>PTYManager: Resume live streaming
+        PTYManager-->>Browser: New output
+
     else Session expired or not found
-        SessionMgr-->>ConnMgr: None
-        ConnMgr->>Claude: Start new process
-        ConnMgr->>SessionMgr: create_session()
+        SessionStore-->>ConnMgr: None
+        ConnMgr->>SessionStore: create_session()
+        SessionStore->>SQLite: INSERT new session
+        ConnMgr->>PTYManager: spawn(session_id)
+        PTYManager-->>ConnMgr: Started (PID: 1234)
         ConnMgr-->>Browser: New session created
     end
+```
+
+#### 4. Session Persistence Architecture (v1.1)
+
+```
+Session Persistence Flow
+========================
+
+[Client Browser]
+    ↓ localStorage: session_id
+[WebSocket Connection] ?session_id={id}
+    ↓
+[ConnectionManager]
+    ├─ Check session_id in SessionStore
+    ├─ Load from SQLite if exists
+    ├─ Replay scrollback buffer to client
+    └─ Resume live PTY streaming
+    ↓
+[PTYManager] ← SessionStore (bidirectional)
+    ├─ All output → save_output() → SQLite (batched)
+    ├─ Resize events → update_size() → SQLite
+    ├─ PID tracking → update session.pid
+    └─ Process alive status → session.alive
+    ↓
+[SessionStore]
+    ├─ In-memory cache (dict)
+    ├─ SQLite persistence (optional)
+    ├─ Auto-compression (>10KB)
+    ├─ Batched writes (1s flush interval)
+    ├─ History size limits (50MB default)
+    └─ Automatic cleanup (24h expiry)
+    ↓
+[SQLite Database]
+    ├─ WAL mode (better concurrency)
+    ├─ BLOB storage (compressed history)
+    ├─ Indexed by session_id
+    └─ Automatic schema migration
 ```
 
 ---

@@ -1,274 +1,324 @@
-# Claude-on-the-go
+# Claude-onTheGo
 
-[![CI](https://github.com/MatthewJamisonJS/claude-on-the-go/actions/workflows/ci.yml/badge.svg)](https://github.com/MatthewJamisonJS/claude-on-the-go/actions/workflows/ci.yml)
-[![Security](https://img.shields.io/badge/security-actively%20maintained-brightgreen)]()
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)]()
+# claude-on-the-go
 
-> Control your Mac's `claude` CLI from your phone. Because sometimes you just want to code from the couch.
+> **TL;DR**: Run Claude Code CLI from your phone. Your Mac runs `claude`, your phone shows the terminal. WiFi only, no cloud, no data leaks. 🔒
 
-Use Claude on your iPhone, Android, or any device with a browser - while your Mac does the heavy lifting. No cloud sync, no data leaks, just your local network keeping things fast and private.
+**Quick Start:**
+```bash
+git clone https://github.com/MatthewJamisonJS/claude-on-the-go.git && cd claude-on-the-go && ./install.sh && ./start.sh
+```
+📲 Scan the QR code with your phone. Done.
 
+---
 
+<div align="center">
 
+**⭐ Getting value from this? [Sponsor this project](https://github.com/sponsors/MatthewJamisonJS) to keep it awesome.**  
+*Core features stay free forever. Sponsors help prioritize new features and keep things maintained.* 💙
 
+</div>
+
+---
 
 ## 📱 What Is This?
 
-claude-on-the-go lets you use the [Claude Code CLI](https://claude.ai/download) from your mobile device. Your Mac runs the `claude` process, and your phone displays the terminal over WiFi.
+Access [Claude Code CLI](https://claude.ai/download) from your phone over WiFi. Your Mac runs `claude`, your phone displays the terminal.
 
-![Screenshot showing Claude-onTheGo mobile interface](screenshot-mobile.jpeg)
-
-**Perfect for:**
-- 🛏️ Coding from bed without lugging your laptop
+**Why people use this:**
+- 🛏️ Coding from bed without carrying your laptop
 - ⚡ Quick fixes while away from your desk
-- 🎉 Showing off Claude to friends on your phone
-- 🎨 Actually using that sweet terminal theme you spent hours configuring😅
+- 🎉 Showing off Claude on your phone
+- 🎨 Actually using that terminal theme you configured
 
 ## 🚀 Quick Start
 
-### ⚙️ One-Command Installation
+**Requirements:** 🐍 Python 3.8+, 🤖 [Claude Code CLI](https://claude.ai/download), 📡 same WiFi network
 
 ```bash
 git clone https://github.com/MatthewJamisonJS/claude-on-the-go.git
 cd claude-on-the-go
 ./install.sh
-```
-
-The installer will:
-- ✅ Check for Python 3 and Claude CLI
-- 📦 Create a virtual environment
-- 🔌 Install dependencies
-- 🔒 Run security checks
-- ⚙️ Create configuration file
-
-### 🎬 Launch
-
-```bash
 ./start.sh
 ```
 
-📲 You'll see a beautiful QR code - scan it with your phone's camera and you're connected!
+📲 Scan the QR code with your phone. That's it.
 
-## 📋 Requirements
+<details>
+<summary><strong>📋 Detailed Installation Steps (if you need them)</strong></summary>
 
-**🖥️ Mac/Linux:**
-- 🐍 Python 3.8+
-- 🤖 [Claude Code CLI](https://claude.ai/download) installed
-- 📡 Same WiFi network for Mac and phone
+**What `./install.sh` does:**
+- ✅ Checks for Python 3 and Claude CLI
+- 📦 Creates virtual environment
+- 🔌 Installs dependencies
+- 🔒 Runs security checks
+- ⚙️ Creates config file
 
-**📱 Mobile Device:**
-- 🌐 Any modern browser (Safari, Chrome, Firefox, etc.)
-- 📡 Same WiFi network as your Mac
+**What `./start.sh` does:**
+- 🚀 Starts backend (port 8000)
+- 🌐 Starts frontend (port 8001)
+- 📱 Shows QR code to connect
+
+**Supported systems:**
+- 🖥️ Mac/Linux with Python 3.8+
+- 📱 Any phone with a modern browser
+- 📡 Same WiFi network required
+
+</details>
 
 ## ✨ Features
 
-### 🔒 Security First
-- 🚦 Rate limiting to prevent DoS attacks (10 msg/sec, 100KB/sec)
-- ✅ Input validation and sanitization
-- 🛡️ Content Security Policy (CSP) headers
-- 🔐 Log redaction for sensitive data
-- 🎫 Optional token authentication
-- 🚫 No hardcoded IPs or ports
+**Core:**
+- 💾 Session persistence (survives disconnections)
+- 📋 Bidirectional clipboard sync (Mac ↔ Phone)
+- 🎨 Terminal theme detection (Ghostty, iTerm2, Alacritty, Kitty, Terminal.app)
+- 📱 Mobile-optimized UI with iOS safe area support
+- 🔒 Rate limiting and security hardening
 
-### 💾 Session Persistence
-- 🔄 Sessions survive disconnections and reconnect seamlessly
-- 🆔 UUID-based session IDs with 1-hour timeout
-- 🧹 Automatic session cleanup
-- ⏮️ Resume coding exactly where you left off
+**Advanced:**
+- ⚡ WebSocket streaming with auto-reconnect
+- 🔍 mDNS discovery (no IP addresses needed)
+- 🔐 Optional token authentication
+- 🏭 Production-ready (60-min stability tested)
 
-### 📋 Bidirectional Clipboard Sync
-- 🖥️→📱 Copy on Mac → automatically syncs to phone
-- 📱→🖥️ Copy on phone → automatically syncs to Mac
-- ⚡ Configurable sync interval (default 1 second)
-- 🔄 Content hashing prevents sync loops
-- ⚙️ Can be disabled via config
+<details>
+<summary><strong>See all features</strong></summary>
 
-### 🖥️ Universal Terminal Support
+### 🔒 Security
+- Rate limiting (10 msg/sec, 100KB/sec)
+- Input validation and sanitization
+- CSP headers, log redaction
+- Optional token auth
+- No hardcoded IPs/ports
 
-Fully implemented parsers:
-- **✅ Ghostty** - Complete theme and font parsing
-- **✅ iTerm2** - Binary plist with RGB color extraction
-- **✅ Alacritty** - YAML config with multiple file support
-- **✅ Kitty** - Key-value config with include directives
-- **✅ Terminal.app** - NSColor/NSFont parsing (best-effort)
+### 💾 Sessions
+- Survive disconnections
+- UUID-based IDs (1hr timeout)
+- Auto cleanup
+- Resume where you left off
 
-Partial support (default theme fallback):
-- ⏳ Warp
-- ⏳ Hyper
-- ⏳ Windows Terminal
+### 📋 Clipboard
+- Mac → Phone sync
+- Phone → Mac sync
+- 1-second sync interval (configurable)
+- Content hashing prevents loops
+- Optional (can disable)
 
-🎨 Can't find your terminal? Uses a clean default theme.
+### 🖥️ Terminals
+- Ghostty (full parsing)
+- iTerm2 (RGB extraction)
+- Alacritty (YAML multi-file)
+- Kitty (includes support)
+- Terminal.app (NSColor/NSFont)
+- Warp/Hyper/Windows Terminal (fallback)
 
-### 📱 Mobile Optimized
-- 📐 Responsive terminal sizing
-- 📲 iOS safe area support (handles notch/home indicator)
-- 🌊 Smooth scrolling with momentum
-- ⌨️ Keyboard-aware layout
-- 🌍 Works on ANY phone browser
-- 📋 Real-time clipboard sync with your Mac
+### 📱 Mobile
+- Responsive sizing
+- iOS safe areas
+- Smooth scrolling
+- Keyboard-aware
+- Universal browser support
 
-### 🏭 Production Ready
-- ⏱️ 60-minute stability testing with live metrics
-- 🔍 Memory leak detection and monitoring
-- 📊 CPU and latency tracking
-- 🚨 Error rate monitoring
-- 📈 Stability scoring (90+/100 passing criteria)
+### 🏭 Production
+- 60-min stability tests
+- Memory leak detection
+- CPU/latency tracking
+- Error monitoring
+- 90+ stability score
+
+</details>
 
 ## How It Works
+
+Your Mac runs `claude` CLI → FastAPI streams it via WebSocket → Your phone displays with xterm.js
+
+<details>
+<summary><strong>Technical details</strong></summary>
 
 ```
 ┌─────────────────┐         WiFi         ┌─────────────────┐
 │  Your iPhone    │◄──────────────────────│  Your Mac       │
-│                 │                       │                 │
-│  [Safari/Chrome]│    WebSocket (8000)   │  Claude Process │
-│  Frontend (8001)│◄──────────────────────│  Backend (8000) │
-│                 │                       │                 │
-│  xterm.js       │                       │  pexpect + PTY  │
-│  renders        │                       │  controls       │
-│  terminal       │                       │  claude CLI     │
+│  [Browser]      │    WebSocket (8000)   │  Claude CLI     │
+│  xterm.js       │◄──────────────────────│  PTY Manager    │
 └─────────────────┘                       └─────────────────┘
 ```
 
-1. **Backend** (Python + FastAPI) spawns `claude` CLI
-2. **Frontend** (HTML + xterm.js) renders terminal
-3. **WebSocket** streams I/O between them
-4. **mDNS** lets you use `.local` domains (no IP addresses!)
+- Backend: Python + FastAPI + pexpect
+- Frontend: HTML + xterm.js
+- Transport: WebSocket with auto-reconnect
+- Discovery: mDNS (no IP addresses needed)
 
-## Project Structure
+</details>
 
-- `legacy/` - v1.0 architecture (frozen, maintained for compatibility)
-- `core/` - Business logic (PTY manager, session store, config)
-- `server/` - FastAPI WebSocket + REST API
-- `client/` - Modern web client + PWA
-- `integrations/` - Notifications, Tailscale, QR codes
-- `cli/` - Command-line interface
+## Session Persistence
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed documentation.
+Your terminal sessions now persist across:
+- **Browser refreshes**: Sessions automatically reconnect
+- **Network disconnections**: Full history restored on reconnect
+- **Server restarts**: Sessions survive (if using file-based SQLite)
+
+### Features
+- **Automatic reconnection**: Sessions restore seamlessly with full scrollback
+- **Full history replay**: See your complete terminal history on reconnect
+- **Configurable retention**: Sessions last 24 hours idle (configurable)
+- **Session management**: REST API to list/delete sessions
+
+### Usage
+```bash
+# List all sessions
+curl http://localhost:8000/sessions
+
+# Get session history
+curl http://localhost:8000/sessions/{id}/history
+
+# Delete session
+curl -X DELETE http://localhost:8000/sessions/{id}
+```
+
+### Configuration
+
+Session persistence is enabled by default with in-memory storage. For persistent storage across server restarts:
+
+```bash
+# Set in .env
+SQLITE_PATH=./sessions.db       # Enable file-based persistence
+SESSION_TIMEOUT_HOURS=24        # Session expiry (default: 24 hours)
+MAX_HISTORY_BYTES=52428800      # Max history per session (default: 50MB)
+```
 
 ## Configuration
 
-Edit `.env` to customize (all optional):
+<details>
+<summary><strong>Optional: Edit `.env` to customize</strong></summary>
 
 ```bash
 # Security
-ENABLE_AUTH=true                # Require token authentication
-AUTH_TOKEN=your-secret-token    # Set your auth token
+ENABLE_AUTH=true                # Token authentication
+AUTH_TOKEN=your-secret-token    # Your auth token
 
 # Network
-BACKEND_PORT=8000               # Backend WebSocket port
-FRONTEND_PORT=8001              # Frontend HTTP port
+BACKEND_PORT=8000               # WebSocket port
+FRONTEND_PORT=8001              # HTTP port
+
+# Session Persistence
+SQLITE_PATH=:memory:            # Database path (:memory: or file path)
+SESSION_TIMEOUT_HOURS=24        # Session expiry (hours)
+MAX_HISTORY_BYTES=52428800      # Max history per session (50MB)
 
 # Rate Limiting
-RATE_LIMIT_MESSAGES=10          # Max messages per second
-RATE_LIMIT_BYTES=100000         # Max bytes per second
+RATE_LIMIT_MESSAGES=10          # Max msg/sec
+RATE_LIMIT_BYTES=100000         # Max bytes/sec
 
 # Logging
-LOG_LEVEL=INFO                  # DEBUG, INFO, WARNING, ERROR
-LOG_REDACTION=true              # Redact IPs/tokens from logs
+LOG_LEVEL=INFO                  # DEBUG|INFO|WARNING|ERROR
+LOG_REDACTION=true              # Redact IPs/tokens
 
 # Features
-ENABLE_CLIPBOARD_SYNC=true      # Enable clipboard synchronization
-CLIPBOARD_SYNC_INTERVAL=1.0     # Clipboard check interval (seconds)
+ENABLE_CLIPBOARD_SYNC=true      # Clipboard sync
+CLIPBOARD_SYNC_INTERVAL=1.0     # Sync interval (seconds)
 ```
+
+</details>
 
 ## 🔧 Troubleshooting
 
-### ❌ "Claude CLI not found"
+**"Claude CLI not found"**  
+→ Install from [claude.ai/download](https://claude.ai/download)
 
-📥 Install it from [https://claude.ai/download](https://claude.ai/download)
+**"Can't connect from phone"**  
+→ Same WiFi network? Try direct IP instead of `.local`? Check Mac firewall?
 
-### 🚫 "Can't connect from phone"
+**"Connection drops"**  
+→ Check logs: `tail -f backend.log frontend.log`
 
-1. ✅ Make sure you're on the same WiFi network
-2. 🔗 Try the direct IP URL instead of `.local`
-3. 🔥 Check firewall settings on your Mac
+<details>
+<summary><strong>More troubleshooting</strong></summary>
 
-### 🎨 "Terminal looks weird"
+**Terminal theme looks weird:**
+- Default theme kicks in if yours isn't detected
+- See `docs/ADDING_TERMINALS.md` to add support
 
-🔍 Your terminal config wasn't detected. To add support:
-1. 📖 Check `docs/ADDING_TERMINALS.md`
-2. 🎯 Or just use the default theme (it's pretty good!)
-
-### ⚠️ "Connection keeps dropping"
-
-📝 Check `backend.log` and `frontend.log` for errors:
-
+**Need to check what's running:**
 ```bash
-tail -f backend.log
-tail -f frontend.log
+ps aux | grep claude-on-the-go
+lsof -i :8000  # Check backend
+lsof -i :8001  # Check frontend
 ```
+
+**Clean restart:**
+```bash
+pkill -f "claude-on-the-go"
+rm -f .backend.pid .frontend.pid
+./start.sh
+```
+
+</details>
 
 ## Documentation
 
-- `docs/SECURITY.md` - Security policy and best practices
-- `docs/ADDING_TERMINALS.md` - How to add new terminal parsers
-- `docs/LESSONS_LEARNED.md` - Technical deep dive
+See `docs/` for:
+- Security policy
+- Adding terminal parsers
+- Technical deep dive
 
-## Architecture Highlights
+<details>
+<summary><strong>Architecture highlights</strong></summary>
 
 **Backend:**
-- FastAPI with native WebSockets
-- Pexpect for PTY control
-- Watermark flow control (pause at 100KB, resume at 10KB)
+- FastAPI + WebSockets + pexpect
+- Flow control (pause at 100KB, resume at 10KB)
 - Message batching (30ms window)
-- Single-user mode (auto-closes old connections)
-- Session persistence with UUID-based IDs
-- Clipboard monitoring with change detection (pbcopy/pbpaste)
+- UUID session IDs
+- Clipboard monitoring (pbcopy/pbpaste)
 
 **Frontend:**
-- Xterm.js 5.3+
-- DOM renderer on mobile (better ANSI support)
-- Canvas renderer on desktop (better performance)
-- Exponential backoff reconnection (1s→30s with jitter)
+- xterm.js 5.3+
+- DOM renderer (mobile), Canvas (desktop)
+- Exponential backoff reconnect (1s→30s)
 - Auto-reconnects to existing sessions
 
 **Security:**
-- Token bucket rate limiting (10 msg/sec, 100KB/sec)
-- Input size limits (10KB per message)
+- Token bucket rate limiting
+- Input size limits (10KB/msg)
 - Terminal size validation (1-500 rows/cols)
-- CSP, X-Frame-Options, X-XSS-Protection headers
-- Constant-time auth token comparison
-- Log redaction for IPs, tokens, emails
+- CSP + security headers
+- Constant-time auth comparison
+- Log redaction
 
 **Terminal Parsers:**
-- Ghostty: Key-value config parsing
-- iTerm2: Binary plist with RGB float conversion
-- Alacritty: YAML config with multi-file support
-- Kitty: Key-value with include directives
-- Terminal.app: NSColor/NSFont heuristic parsing
+- Ghostty, iTerm2, Alacritty, Kitty, Terminal.app
+- See `docs/ADDING_TERMINALS.md` for adding more
+
+</details>
 
 ## Contributing
 
-PRs welcome! Especially for:
-- New terminal parsers (see `docs/ADDING_TERMINALS.md`)
+PRs welcome for:
+- Terminal parsers (`docs/ADDING_TERMINALS.md`)
 - Bug fixes
-- Documentation improvements
-- Performance optimizations
+- Docs
+- Performance
 
-Please read `SECURITY.md` before contributing.
-
-## License
-
-MIT License - see `LICENSE` file
-
-Built for vibecoders who want Claude in their pocket.
-
-## Acknowledgments
-
-- [Anthropic](https://anthropic.com) for Claude
-- [xterm.js](https://xtermjs.org/) for terminal emulation
-- [FastAPI](https://fastapi.tiangolo.com/) for the web framework
+Read `SECURITY.md` before contributing.
 
 ---
 
-## Questions or Issues?
+## Support This Project
 
-**Found a bug or have a question?**
-Open an issue: https://github.com/MatthewJamisonJS/claude-on-the-go/issues
+If you're getting value from claude-on-the-go, consider [sponsoring](https://github.com/sponsors/MatthewJamisonJS) to help prioritize features and maintenance. Core functionality stays free forever.
 
-**Security concern?**
-Report privately: https://github.com/MatthewJamisonJS/claude-on-the-go/security/advisories/new
-(This creates a private report that only maintainers can see)
+---
 
-**Want to add a terminal parser?**
-Check out: `docs/ADDING_TERMINALS.md`
+## License
+
+MIT - Built for people who want Claude in their pocket.
+
+**Credits:** [Anthropic](https://anthropic.com) • [xterm.js](https://xtermjs.org) • [FastAPI](https://fastapi.tiangolo.com)
+
+---
+
+## Issues & Questions
+
+**Bug or question?** → [Open an issue](https://github.com/MatthewJamisonJS/claude-on-the-go/issues)  
+**Security concern?** → [Private report](https://github.com/MatthewJamisonJS/claude-on-the-go/security/advisories/new)  
+**Add terminal?** → `docs/ADDING_TERMINALS.md`
