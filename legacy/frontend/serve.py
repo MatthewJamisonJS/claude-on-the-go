@@ -23,7 +23,7 @@ class SecureHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             "style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
             "connect-src 'self' ws: wss:; "
             "img-src 'self' data:; "
-            "font-src 'self'; "
+            "font-src 'self' data: https://cdn.jsdelivr.net; "
             "object-src 'none'; "
             "base-uri 'self'; "
             "form-action 'self';",

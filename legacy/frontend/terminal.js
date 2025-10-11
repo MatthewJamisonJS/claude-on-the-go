@@ -307,6 +307,10 @@ class ClaudeTerminal {
                 // Respond to heartbeat ping
                 this.sendMessage({ type: 'pong' });
 
+            } else if (msgType === 'error') {
+                console.error('[WS ERROR]', message.text || message.message);
+                this.term.write(`\r\n\x1b[31mError: ${message.text || message.message}\x1b[0m\r\n`);
+
             } else {
                 console.log('[WS] Unknown message type:', msgType);
             }
