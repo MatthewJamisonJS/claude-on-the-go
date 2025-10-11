@@ -193,8 +193,9 @@ def cmd_status(args):
     print()
 
     # If running, show URLs
-    if (backend_pid and is_process_running(backend_pid)) or \
-       (frontend_pid and is_process_running(frontend_pid)):
+    if (backend_pid and is_process_running(backend_pid)) or (
+        frontend_pid and is_process_running(frontend_pid)
+    ):
 
         # Try to get host from environment or config
         host = os.getenv("HOST", "localhost")
@@ -234,15 +235,15 @@ def cmd_logs(args):
         if backend_logs:
             print(f"📄 Backend (last 20 lines): {backend_logs[0]}")
             print("=" * 50)
-            lines = backend_logs[0].read_text().split('\n')
-            print('\n'.join(lines[-20:]))
+            lines = backend_logs[0].read_text().split("\n")
+            print("\n".join(lines[-20:]))
             print()
 
         if frontend_logs:
             print(f"📄 Frontend (last 20 lines): {frontend_logs[0]}")
             print("=" * 50)
-            lines = frontend_logs[0].read_text().split('\n')
-            print('\n'.join(lines[-20:]))
+            lines = frontend_logs[0].read_text().split("\n")
+            print("\n".join(lines[-20:]))
 
     return 0
 
@@ -262,6 +263,7 @@ def cmd_qr(args):
     if not host:
         # Try to detect local IP
         import socket
+
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
             s.connect(("8.8.8.8", 80))
@@ -291,6 +293,7 @@ def cmd_qr(args):
 def cmd_version(args):
     """Show version information"""
     from . import __version__
+
     print(f"claude-on-the-go v{__version__}")
     return 0
 
@@ -300,14 +303,10 @@ def main():
     parser = argparse.ArgumentParser(
         prog="claude-on-the-go",
         description="Access Claude Code CLI from your mobile device",
-        epilog="For more information: https://github.com/MatthewJamisonJS/claude-on-the-go"
+        epilog="For more information: https://github.com/MatthewJamisonJS/claude-on-the-go",
     )
 
-    parser.add_argument(
-        "--version",
-        action="version",
-        version="%(prog)s 1.0.0"
-    )
+    parser.add_argument("--version", action="version", version="%(prog)s 1.0.0")
 
     subparsers = parser.add_subparsers(dest="command", help="Commands")
 

@@ -25,7 +25,7 @@ def create_icon(size: int, output_path: Path) -> None:
         output_path: Path to save the PNG file
     """
     # Create image with gradient background
-    img = Image.new('RGB', (size, size))
+    img = Image.new("RGB", (size, size))
     draw = ImageDraw.Draw(img)
 
     # Draw gradient background (dark purple to dark blue)
@@ -67,17 +67,17 @@ def create_icon(size: int, output_path: Path) -> None:
     if size >= 192:
         # Create mask for rounded corners
         corner_radius = size // 8
-        mask = Image.new('L', (size, size), 0)
+        mask = Image.new("L", (size, size), 0)
         mask_draw = ImageDraw.Draw(mask)
         mask_draw.rounded_rectangle([(0, 0), (size, size)], corner_radius, fill=255)
 
         # Apply mask
-        output = Image.new('RGB', (size, size), (255, 255, 255))
+        output = Image.new("RGB", (size, size), (255, 255, 255))
         output.paste(img, (0, 0))
         img = output
 
     # Save PNG
-    img.save(output_path, 'PNG', optimize=True)
+    img.save(output_path, "PNG", optimize=True)
     print(f"✓ Created {output_path.name} ({size}x{size})")
 
 
