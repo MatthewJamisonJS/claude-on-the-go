@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 from .alacritty_parser import AlacrittyParser
-
 # Import all terminal parsers
 from .ghostty_parser import GhosttyParser
 from .hyper_parser import HyperParser

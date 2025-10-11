@@ -3,7 +3,8 @@ Setup configuration for claude-on-the-go
 """
 
 from pathlib import Path
-from setuptools import setup, find_packages
+
+from setuptools import find_packages, setup
 
 # Read long description from README
 readme_file = Path(__file__).parent / "README.md"
