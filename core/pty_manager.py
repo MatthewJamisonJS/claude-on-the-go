@@ -95,6 +95,8 @@ class PTYManager:
         low_watermark: int = 10_000,
         max_restarts: int = 5,
         restart_window: int = 60,
+        session_store: Optional["SessionStore"] = None,
+        session_id: Optional[str] = None,
     ):
         """
         Initialize PTY manager.
@@ -106,12 +108,18 @@ class PTYManager:
             low_watermark: Resume reading at this buffer size (bytes)
             max_restarts: Maximum number of restarts within restart_window
             restart_window: Time window for restart limiting (seconds)
+            session_store: Optional SessionStore for persistence
+            session_id: Optional session ID for linking to SessionStore
         """
         self.command = command
         self.args = args or []
         self.process: Optional[pexpect.spawn] = None
         self.flow_control = FlowControl(high_watermark, low_watermark)
         self._running = False
+
+        # Session persistence
+        self.session_store = session_store
+        self.session_id = session_id
 
         # Restart rate limiting
         self.max_restarts = max_restarts
@@ -176,6 +184,18 @@ class PTYManager:
             self.flow_control.reset()
             self._record_restart()
 
+            # Update session state if session_store is available
+            if self.session_store and self.session_id:
+                try:
+                    session = await self.session_store.get_session(self.session_id)
+                    if session:
+                        session.pid = self.process.pid
+                        session.alive = True
+                        if self.session_store.db_path != ":memory:":
+                            await self.session_store._save_to_db(session)
+                except Exception as e:
+                    print(f"[PTY] Failed to update session state: {e}")
+
             return True
 
         except Exception as e:
@@ -204,6 +224,14 @@ class PTYManager:
                     output = self.process.read_nonblocking(size=read_size, timeout=0)
 
                     if output:
+                        # Persist to session store (batched writes via dirty flag)
+                        if self.session_store and self.session_id:
+                            try:
+                                output_bytes = output.encode('utf-8') if isinstance(output, str) else output
+                                await self.session_store.save_output(self.session_id, output_bytes)
+                            except Exception as e:
+                                print(f"[PTY] Failed to persist output: {e}")
+
                         # Update flow control
                         should_pause = self.flow_control.add_bytes(len(output))
 
@@ -223,6 +251,18 @@ class PTYManager:
                     # Process ended
                     print("[PTY] Process ended (EOF)")
                     self._running = False
+
+                    # Update session state to mark as not alive
+                    if self.session_store and self.session_id:
+                        try:
+                            session = await self.session_store.get_session(self.session_id)
+                            if session:
+                                session.alive = False
+                                if self.session_store.db_path != ":memory:":
+                                    await self.session_store._save_to_db(session)
+                        except Exception as e:
+                            print(f"[PTY] Failed to update session alive status: {e}")
+
                     break
 
             except Exception as e:
@@ -342,6 +382,14 @@ class PTYManager:
 
         try:
             self.process.setwinsize(rows, cols)
+
+            # Update session state
+            if self.session_store and self.session_id:
+                try:
+                    await self.session_store.update_size(self.session_id, rows, cols)
+                except Exception as e:
+                    print(f"[PTY] Failed to update session size: {e}")
+
         except Exception as e:
             print(f"[PTY] Failed to resize terminal: {e}")
 

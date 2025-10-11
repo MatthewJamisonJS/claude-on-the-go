@@ -26,6 +26,22 @@ class Session:
     history: bytes = b""
     compressed: bool = False
 
+    # PTY state
+    pid: Optional[int] = None
+    alive: bool = True
+    window_title: Optional[str] = None
+
+    # Cursor position (best-effort tracking)
+    cursor_row: int = 0
+    cursor_col: int = 0
+
+    # Flow control state
+    flow_control_paused: bool = False
+    flow_control_buffer_size: int = 0
+
+    # History management
+    max_history_bytes: int = 52428800  # 50MB default
+
     def is_expired(self, timeout_seconds: int = 3600) -> bool:
         """
         Check if session has expired.
@@ -62,6 +78,32 @@ class Session:
         if self.compressed:
             return gzip.decompress(self.history)
         return self.history
+
+    def append_output(self, output: bytes) -> None:
+        """
+        Append output to session history with size limit enforcement.
+
+        Args:
+            output: Output bytes to append
+        """
+        # Decompress if needed before appending
+        if self.compressed:
+            current = self.decompress_history()
+            self.history = current
+            self.compressed = False
+
+        # Append new output
+        self.history += output
+
+        # Enforce history size limit (FIFO trim)
+        if len(self.history) > self.max_history_bytes:
+            # Trim from the beginning (oldest data)
+            excess = len(self.history) - self.max_history_bytes
+            self.history = self.history[excess:]
+            print(
+                f"[SESSION] Trimmed {excess} bytes from session {self.id} "
+                f"(limit: {self.max_history_bytes} bytes)"
+            )
 
 
 class SessionStore:
@@ -101,27 +143,106 @@ class SessionStore:
         # Cleanup task
         self._cleanup_task: Optional[asyncio.Task] = None
 
+        # Batched write support
+        self._dirty_sessions: set[str] = set()
+        self._flush_task: Optional[asyncio.Task] = None
+
     def _init_db(self) -> None:
-        """Initialize SQLite database schema."""
+        """Initialize SQLite database schema with WAL mode and corruption handling."""
         if self._db_initialized:
             return
 
-        self._db = sqlite3.connect(self.db_path, check_same_thread=False)
-        self._db.execute(
+        try:
+            self._db = sqlite3.connect(self.db_path, check_same_thread=False)
+
+            # Enable WAL mode for better concurrency
+            self._db.execute("PRAGMA journal_mode=WAL")
+            self._db.execute("PRAGMA synchronous=NORMAL")
+
+            # Create base table
+            self._db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS sessions (
+                    id TEXT PRIMARY KEY,
+                    created_at REAL NOT NULL,
+                    last_activity REAL NOT NULL,
+                    rows INTEGER NOT NULL,
+                    cols INTEGER NOT NULL,
+                    history BLOB,
+                    compressed INTEGER NOT NULL
+                )
             """
-            CREATE TABLE IF NOT EXISTS sessions (
-                id TEXT PRIMARY KEY,
-                created_at REAL NOT NULL,
-                last_activity REAL NOT NULL,
-                rows INTEGER NOT NULL,
-                cols INTEGER NOT NULL,
-                history BLOB,
-                compressed INTEGER NOT NULL
             )
-        """
-        )
-        self._db.commit()
-        self._db_initialized = True
+            self._db.commit()
+
+            # Run migration to add new columns
+            self._migrate_schema()
+
+            self._db_initialized = True
+
+        except sqlite3.DatabaseError as e:
+            print(f"[SESSION] Database error: {e}, falling back to :memory:")
+            # Fallback to in-memory database
+            self.db_path = ":memory:"
+            self._db = sqlite3.connect(":memory:", check_same_thread=False)
+            self._db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS sessions (
+                    id TEXT PRIMARY KEY,
+                    created_at REAL NOT NULL,
+                    last_activity REAL NOT NULL,
+                    rows INTEGER NOT NULL,
+                    cols INTEGER NOT NULL,
+                    history BLOB,
+                    compressed INTEGER NOT NULL,
+                    pid INTEGER,
+                    alive INTEGER DEFAULT 1,
+                    window_title TEXT,
+                    cursor_row INTEGER DEFAULT 0,
+                    cursor_col INTEGER DEFAULT 0,
+                    flow_control_paused INTEGER DEFAULT 0,
+                    flow_control_buffer_size INTEGER DEFAULT 0,
+                    max_history_bytes INTEGER DEFAULT 52428800
+                )
+            """
+            )
+            self._db.commit()
+            self._db_initialized = True
+
+    def _migrate_schema(self) -> None:
+        """Migrate database schema to add new columns."""
+        if self._db is None:
+            return
+
+        # Check which columns exist
+        cursor = self._db.execute("PRAGMA table_info(sessions)")
+        existing_columns = {row[1] for row in cursor.fetchall()}
+
+        # Define new columns to add
+        new_columns = {
+            "pid": "INTEGER",
+            "alive": "INTEGER DEFAULT 1",
+            "window_title": "TEXT",
+            "cursor_row": "INTEGER DEFAULT 0",
+            "cursor_col": "INTEGER DEFAULT 0",
+            "flow_control_paused": "INTEGER DEFAULT 0",
+            "flow_control_buffer_size": "INTEGER DEFAULT 0",
+            "max_history_bytes": "INTEGER DEFAULT 52428800",
+        }
+
+        # Add missing columns
+        added_columns = []
+        for col_name, col_type in new_columns.items():
+            if col_name not in existing_columns:
+                try:
+                    self._db.execute(f"ALTER TABLE sessions ADD COLUMN {col_name} {col_type}")
+                    added_columns.append(col_name)
+                except sqlite3.OperationalError as e:
+                    print(f"[SESSION] Failed to add column {col_name}: {e}")
+
+        if added_columns:
+            self._db.commit()
+            print(f"[SESSION] Migration complete: Added columns {', '.join(added_columns)}")
 
     async def create_session(self, session_id: str | None = None) -> Session:
         """
@@ -178,7 +299,7 @@ class SessionStore:
 
     async def save_output(self, session_id: str, output: bytes) -> None:
         """
-        Save terminal output to session history.
+        Save terminal output to session history (marks dirty for batch flush).
 
         Args:
             session_id: Session UUID
@@ -192,14 +313,8 @@ class SessionStore:
             if session is None:
                 raise ValueError(f"Session {session_id} not found")
 
-            # Decompress if needed before appending
-            if session.compressed:
-                current = session.decompress_history()
-                session.history = current
-                session.compressed = False
-
-            # Append new output
-            session.history += output
+            # Use the new append_output method (handles decompression, size limits)
+            session.append_output(output)
             session.touch()
 
             # Auto-compress if threshold exceeded
@@ -210,9 +325,9 @@ class SessionStore:
             ):
                 session.compress_history()
 
-            # Persist to DB if using SQLite
+            # Mark session as dirty for batched write
             if self.db_path != ":memory:":
-                await self._save_to_db(session)
+                self._dirty_sessions.add(session_id)
 
     async def get_history(self, session_id: str) -> bytes:
         """
@@ -329,8 +444,10 @@ class SessionStore:
         self._db.execute(
             """
             INSERT OR REPLACE INTO sessions
-            (id, created_at, last_activity, rows, cols, history, compressed)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            (id, created_at, last_activity, rows, cols, history, compressed,
+             pid, alive, window_title, cursor_row, cursor_col,
+             flow_control_paused, flow_control_buffer_size, max_history_bytes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 session.id,
@@ -340,6 +457,14 @@ class SessionStore:
                 session.cols,
                 session.history,
                 1 if session.compressed else 0,
+                session.pid,
+                1 if session.alive else 0,
+                session.window_title,
+                session.cursor_row,
+                session.cursor_col,
+                1 if session.flow_control_paused else 0,
+                session.flow_control_buffer_size,
+                session.max_history_bytes,
             ),
         )
         self._db.commit()
@@ -354,7 +479,9 @@ class SessionStore:
 
         cursor = self._db.execute(
             """
-            SELECT id, created_at, last_activity, rows, cols, history, compressed
+            SELECT id, created_at, last_activity, rows, cols, history, compressed,
+                   pid, alive, window_title, cursor_row, cursor_col,
+                   flow_control_paused, flow_control_buffer_size, max_history_bytes
             FROM sessions
             WHERE id = ?
             """,
@@ -373,6 +500,14 @@ class SessionStore:
             cols=row[4],
             history=row[5] or b"",
             compressed=bool(row[6]),
+            pid=row[7],
+            alive=bool(row[8]) if row[8] is not None else True,
+            window_title=row[9],
+            cursor_row=row[10] or 0,
+            cursor_col=row[11] or 0,
+            flow_control_paused=bool(row[12]) if row[12] is not None else False,
+            flow_control_buffer_size=row[13] or 0,
+            max_history_bytes=row[14] or 52428800,
         )
 
     async def start_cleanup_task(self, interval_seconds: int = 60, max_age_hours: int = 1) -> None:
@@ -409,6 +544,56 @@ class SessionStore:
             except asyncio.CancelledError:
                 pass
             self._cleanup_task = None
+
+    async def _flush_dirty_sessions(self) -> None:
+        """Flush dirty sessions to database (internal use)."""
+        async with self._lock:
+            if not self._dirty_sessions:
+                return
+
+            # Copy and clear dirty set
+            to_flush = list(self._dirty_sessions)
+            self._dirty_sessions.clear()
+
+            # Flush each session
+            for session_id in to_flush:
+                session = self._sessions.get(session_id)
+                if session:
+                    await self._save_to_db(session)
+
+    async def start_flush_task(self, interval_seconds: float = 1.0) -> None:
+        """
+        Start background flush task for batched writes.
+
+        Args:
+            interval_seconds: How often to flush dirty sessions (default: 1s)
+        """
+        if self._flush_task is not None and not self._flush_task.done():
+            return
+
+        async def flush_loop():
+            while True:
+                try:
+                    await asyncio.sleep(interval_seconds)
+                    await self._flush_dirty_sessions()
+                except asyncio.CancelledError:
+                    # Final flush before exit
+                    await self._flush_dirty_sessions()
+                    break
+                except Exception as e:
+                    print(f"[SESSION] Flush error: {e}")
+
+        self._flush_task = asyncio.create_task(flush_loop())
+
+    async def stop_flush_task(self) -> None:
+        """Stop background flush task and perform final flush."""
+        if self._flush_task is not None:
+            self._flush_task.cancel()
+            try:
+                await self._flush_task
+            except asyncio.CancelledError:
+                pass
+            self._flush_task = None
 
     def close(self) -> None:
         """Close database connection."""
