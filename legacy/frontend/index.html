@@ -25,6 +25,17 @@
 
     <div id="terminal-container"></div>
 
+    <!-- Toast notification for reconnection -->
+    <div id="reconnect-toast" class="toast hidden">
+        <span id="reconnect-message"></span>
+    </div>
+
+    <!-- Loading overlay for session restoration -->
+    <div id="loading-overlay" class="overlay hidden">
+        <div class="spinner"></div>
+        <p id="loading-message">Restoring session...</p>
+    </div>
+
     <!-- Xterm.js library from CDN -->
     <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
