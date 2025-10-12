@@ -47,6 +47,14 @@ class ClaudeTerminal {
         // Launch screen timer
         this.launchTimer = null;
 
+        // Connection timeout (prevent indefinite hanging)
+        this.connectionTimeout = null;
+        this.connectionTimeoutDuration = 30000; // 30 seconds
+
+        // Stuck connection timeout (detect when connected but no output)
+        this.stuckConnectionTimer = null;
+        this.stuckConnectionTimeout = 15000; // 15 seconds after connection
+
         // Terminal
         this.term = null;
         this.fitAddon = null;
@@ -58,10 +66,26 @@ class ClaudeTerminal {
         this.inputQueue = [];
         this.maxQueueSize = 100;
 
+        // Smart scroll debouncing
+        this.scrollDebounceTimer = null;
+        this.scrollDebounceDelay = 100; // 100ms debounce for smooth streaming
+
+        // Initial load tracking (for scroll behavior)
+        this.isInitialLoad = true; // Force scroll to bottom on first load
+        this.hasReceivedFirstOutput = false; // Track first output for launching screen
+
+        // Connection timing diagnostics
+        this.connectionStartTime = null;
+        this.timingMarkers = {}; // Store timing for each stage
+
         this.init();
     }
 
     init() {
+        // Start timing diagnostics
+        this.connectionStartTime = Date.now();
+        this.logTiming('init_start', 'Initializing terminal');
+
         // Detect mobile
         const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
         const fontSize = isMobile ? 14 : 14; // Consistent font size
@@ -108,31 +132,39 @@ class ClaudeTerminal {
         // Mobile needs more time for accurate measurements
         const fitDelay = isMobile ? 300 : 100;
         setTimeout(() => {
+            this.logTiming('terminal_fit', 'Terminal fit complete');
             console.log('[INIT] Initial terminal fit...');
             this.fitAddon.fit();
             console.log(`[INIT] Terminal sized to ${this.term.rows}x${this.term.cols}`);
 
             // iOS Safari WebSocket restriction workaround
             // Smart auto-connect: prioritize session persistence over first-time tap
+            // NOTE: Overlay is already visible by default (progressive enhancement)
+            // We just need to update text and behavior appropriately
             if (isMobile) {
                 const hasSession = this.sessionId !== null;
-                const hasConnectedBefore = localStorage.getItem('claude_has_connected');
+                const hasConnectedBefore = this.getConnectionPermission();
 
                 if (hasSession) {
                     // Has active session - show launching screen with auto-connect
-                    console.log('[INIT] Found existing session - showing launching screen');
+                    console.log('[INIT] Found existing session - updating overlay for reconnection');
                     this.showLaunchingScreen(true);
                 } else if (hasConnectedBefore) {
                     // User has connected before but no active session - show launching screen
-                    console.log('[INIT] Returning mobile user - showing launching screen');
+                    console.log('[INIT] Returning mobile user - updating overlay for reconnection');
                     this.showLaunchingScreen(true);
                 } else {
-                    // True first-time visitor - show tap overlay
-                    console.log('[INIT] First mobile visit - showing tap overlay');
+                    // True first-time visitor - overlay is already showing "Loading...", update to tap mode
+                    console.log('[INIT] First mobile visit - updating overlay for tap-to-connect');
                     this.showTapToConnect();
                 }
             } else {
-                // Desktop - auto-connect
+                // Desktop - hide overlay immediately and auto-connect
+                console.log('[INIT] Desktop detected - hiding overlay and connecting');
+                const overlay = document.getElementById('tap-to-connect');
+                if (overlay) {
+                    overlay.classList.add('hidden');
+                }
                 this.connect();
             }
         }, fitDelay);
@@ -312,8 +344,9 @@ class ClaudeTerminal {
             return;
         }
 
-        // Show toolbar on mobile
-        toolbar.classList.remove('hidden');
+        // DON'T show toolbar yet - wait until connection succeeds
+        // This prevents toolbar from showing during connection/error states
+        console.log('[TOOLBAR] Toolbar initialized (hidden until connected)');
 
         // Special key sequences
         const keySequences = {
@@ -321,7 +354,6 @@ class ClaudeTerminal {
             'shift-tab': '\x1b[Z',      // Shift+Tab (backtab) for cycling backwards
             'ctrl-c': '\x03',           // Ctrl+C (SIGINT)
             'esc': '\x1b',              // Escape key
-            'ctrl-d': '\x04',           // Ctrl+D (EOF)
         };
 
         // Handle button clicks
@@ -376,6 +408,54 @@ class ClaudeTerminal {
             console.log('[SESSION] Cleared session ID from storage');
         } catch (e) {
             console.warn('[SESSION] Failed to clear session ID:', e);
+        }
+    }
+
+    // Storage helpers with sessionStorage fallback for private mode
+    getConnectionPermission() {
+        // Try localStorage first, fallback to sessionStorage if it fails (private mode)
+        try {
+            const value = localStorage.getItem('claude_has_connected');
+            if (value) {
+                console.log('[STORAGE] Connection permission retrieved from localStorage');
+                return value;
+            }
+        } catch (e) {
+            console.warn('[STORAGE] localStorage unavailable, trying sessionStorage:', e);
+        }
+
+        // Fallback to sessionStorage
+        try {
+            const value = sessionStorage.getItem('claude_has_connected');
+            if (value) {
+                console.log('[STORAGE] Connection permission retrieved from sessionStorage (private mode)');
+                return value;
+            }
+        } catch (e) {
+            console.warn('[STORAGE] sessionStorage also unavailable:', e);
+        }
+
+        return null;
+    }
+
+    setConnectionPermission(value) {
+        // Try localStorage first, fallback to sessionStorage if it fails (private mode)
+        try {
+            localStorage.setItem('claude_has_connected', value);
+            console.log('[STORAGE] Connection permission saved to localStorage');
+            return true;
+        } catch (e) {
+            console.warn('[STORAGE] localStorage unavailable, trying sessionStorage:', e);
+        }
+
+        // Fallback to sessionStorage
+        try {
+            sessionStorage.setItem('claude_has_connected', value);
+            console.log('[STORAGE] Connection permission saved to sessionStorage (private mode)');
+            return true;
+        } catch (e) {
+            console.error('[STORAGE] Both localStorage and sessionStorage unavailable:', e);
+            return false;
         }
     }
 
@@ -472,6 +552,7 @@ class ClaudeTerminal {
             return;
         }
 
+        this.logTiming('connect_start', 'Initiating WebSocket connection');
         console.log('[WS] Initiating connection attempt');
         this.connecting = true;
 
@@ -498,14 +579,49 @@ class ClaudeTerminal {
             this.ws.onerror = (error) => this.onError(error);
             this.ws.onclose = (event) => this.onClose(event);
 
+            // Set connection timeout to prevent indefinite hanging
+            this.connectionTimeout = setTimeout(() => {
+                if (this.connecting && !this.connected) {
+                    console.error(`[WS] Connection timeout after ${this.connectionTimeoutDuration / 1000}s`);
+                    console.error('[WS] Network may be slow or server unreachable');
+
+                    // Close the WebSocket if still trying
+                    if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
+                        this.ws.close();
+                    }
+
+                    this.connecting = false;
+                    this.consecutiveFailures++;
+
+                    // Show error if circuit breaker triggers
+                    if (this.consecutiveFailures >= this.maxConsecutiveFailures) {
+                        this.circuitBreakerTripped = true;
+                        this.showConnectionFailed();
+                    } else {
+                        // Otherwise schedule reconnect
+                        this.scheduleReconnect();
+                    }
+                }
+            }, this.connectionTimeoutDuration);
+
+            console.log(`[WS] Connection timeout set: ${this.connectionTimeoutDuration / 1000}s`);
+
         } catch (error) {
             console.error('[WS] Connection error:', error);
             this.connecting = false;
+
+            // Clear timeout on error
+            if (this.connectionTimeout) {
+                clearTimeout(this.connectionTimeout);
+                this.connectionTimeout = null;
+            }
+
             this.scheduleReconnect();
         }
     }
 
     onOpen() {
+        this.logTiming('websocket_open', 'WebSocket connected');
         console.log('[WS] Connected');
         this.connected = true;
         this.connecting = false;  // Connection successful, clear guard
@@ -514,12 +630,54 @@ class ClaudeTerminal {
         this.consecutiveFailures = 0;  // Reset circuit breaker counter
         this.circuitBreakerTripped = false;  // Reset circuit breaker state
 
+        // Clear connection timeout (connection succeeded)
+        if (this.connectionTimeout) {
+            clearTimeout(this.connectionTimeout);
+            this.connectionTimeout = null;
+            console.log('[WS] Cleared connection timeout (connected successfully)');
+        }
+
+        // Mark that user has connected (for future auto-connect on mobile)
+        // This ensures reconnections don't require tap, even if session expires
+        this.setConnectionPermission('true');
+        console.log('[WS] Stored connection permission for future auto-connect');
+
         // Clear launch timer if it exists (connection succeeded before timer fired)
         if (this.launchTimer) {
             console.log('[WS] Clearing launch timer (connection succeeded)');
             clearTimeout(this.launchTimer);
             this.launchTimer = null;
         }
+
+        // DON'T hide launch overlay yet - wait for first output from Claude
+        // This prevents black screen during Claude startup (can take 5-15 seconds)
+        console.log('[WS] Connection established - waiting for first output...');
+
+        // Start timeout to update launching message if Claude is slow to start
+        this.claudeStartupTimer = setTimeout(() => {
+            const overlay = document.getElementById('tap-to-connect');
+            const messageEl = document.getElementById('tap-message');
+            if (overlay && !overlay.classList.contains('hidden') && messageEl) {
+                messageEl.textContent = 'Starting Claude... (this may take a moment)';
+                console.log('[WS] Claude startup taking longer than expected - updated message');
+            }
+        }, 3000); // 3 second timeout
+
+        // Start stuck connection timeout (15s)
+        // If we don't receive ANY output after 15s, something is wrong
+        this.stuckConnectionTimer = setTimeout(() => {
+            // Only show error if we still haven't received first output
+            if (!this.hasReceivedFirstOutput) {
+                console.error('[WS] Stuck connection detected - no output after 15s');
+                const overlay = document.getElementById('tap-to-connect');
+                const messageEl = document.getElementById('tap-message');
+                if (overlay && !overlay.classList.contains('hidden') && messageEl) {
+                    messageEl.textContent = 'Connection seems stuck. Check that Claude Code is running on your Mac.';
+                    messageEl.style.color = '#ef4444'; // Red color for error
+                    console.log('[WS] Updated overlay with stuck connection error');
+                }
+            }
+        }, this.stuckConnectionTimeout);
 
         this.updateStatus('Connected', 'connected');
 
@@ -542,6 +700,16 @@ class ClaudeTerminal {
             console.log('[TERM] Auto-focused terminal on connection');
         } catch (e) {
             console.warn('[TERM] Failed to focus terminal:', e);
+        }
+
+        // Show keyboard toolbar now that connection is established
+        const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+        if (isMobile) {
+            const toolbar = document.getElementById('keyboard-toolbar');
+            if (toolbar) {
+                toolbar.classList.remove('hidden');
+                console.log('[TOOLBAR] Showing toolbar (connection established)');
+            }
         }
     }
 
@@ -573,9 +741,11 @@ class ClaudeTerminal {
                 this.sessionId = sessionId;
                 this.saveSessionToStorage(sessionId);
 
-                // Show reconnection notification if applicable
+                // Reconnection notification removed per user feedback
+                // User doesn't want the "Reconnected Xs old" toast bubble
                 if (reconnected) {
-                    this.showReconnectNotification(ageSeconds);
+                    console.log(`[SESSION] Reconnected to session (${ageSeconds}s old) - notification suppressed`);
+                    // this.showReconnectNotification(ageSeconds); // REMOVED
                 }
 
             } else if (msgType === 'output') {
@@ -588,15 +758,56 @@ class ClaudeTerminal {
 
                 const isReplay = message.is_replay || false;
 
+                // Hide launching screen on FIRST output (prevents black screen during Claude startup)
+                if (!this.hasReceivedFirstOutput) {
+                    this.hasReceivedFirstOutput = true;
+                    this.logTiming('first_output', 'First output received from Claude');
+
+                    // Clear Claude startup timer
+                    if (this.claudeStartupTimer) {
+                        clearTimeout(this.claudeStartupTimer);
+                        this.claudeStartupTimer = null;
+                    }
+
+                    // Clear stuck connection timer (got output, connection is working)
+                    if (this.stuckConnectionTimer) {
+                        clearTimeout(this.stuckConnectionTimer);
+                        this.stuckConnectionTimer = null;
+                        console.log('[WS] Cleared stuck connection timer (first output received)');
+                    }
+
+                    // Hide launch overlay now that we have content
+                    const overlay = document.getElementById('tap-to-connect');
+                    if (overlay && !overlay.classList.contains('hidden')) {
+                        console.log('[WS] Hiding launch overlay (first output received)');
+                        overlay.classList.add('hidden');
+                    }
+                }
+
                 if (isReplay) {
                     // Replay session history (don't clear terminal - just append)
                     console.log('[WS OUTPUT] Replaying session history...');
                     // Don't clear! Just append the buffered output
                     this.term.write(message.text);
                     this.showReplayComplete();
+                    // Scroll to show restored history - wait for DOM paint with requestAnimationFrame
+                    requestAnimationFrame(() => {
+                        setTimeout(() => this.scrollToFollow(), 50);
+                    });
                 } else {
-                    // Live output
+                    // Live output - write first, THEN schedule scroll
                     this.term.write(message.text);
+
+                    // On first output (initial banner load), force immediate scroll after DOM paint
+                    // This prevents blank cursor screen on fresh load
+                    if (this.isInitialLoad) {
+                        requestAnimationFrame(() => {
+                            setTimeout(() => this.scrollToFollow(), 50);
+                        });
+                    } else {
+                        // Normal operation: use debounced scroll for smooth streaming
+                        this.scheduleSmoothScroll();
+                    }
                 }
 
             } else if (msgType === 'theme') {
@@ -634,6 +845,20 @@ class ClaudeTerminal {
     }
 
     onError(error) {
+        // Clear connection timeout (error occurred)
+        if (this.connectionTimeout) {
+            clearTimeout(this.connectionTimeout);
+            this.connectionTimeout = null;
+            console.log('[WS] Cleared connection timeout (error occurred)');
+        }
+
+        // Clear stuck connection timer (error occurred before output)
+        if (this.stuckConnectionTimer) {
+            clearTimeout(this.stuckConnectionTimer);
+            this.stuckConnectionTimer = null;
+            console.log('[WS] Cleared stuck connection timer (error occurred)');
+        }
+
         // Capture comprehensive error diagnostics
         const errorDetails = {
             timestamp: new Date().toISOString(),
@@ -683,6 +908,20 @@ class ClaudeTerminal {
     }
 
     onClose(event) {
+        // Clear connection timeout (connection closed)
+        if (this.connectionTimeout) {
+            clearTimeout(this.connectionTimeout);
+            this.connectionTimeout = null;
+            console.log('[WS] Cleared connection timeout (connection closed)');
+        }
+
+        // Clear stuck connection timer (connection closed before output)
+        if (this.stuckConnectionTimer) {
+            clearTimeout(this.stuckConnectionTimer);
+            this.stuckConnectionTimer = null;
+            console.log('[WS] Cleared stuck connection timer (connection closed)');
+        }
+
         // Capture comprehensive close event diagnostics
         const closeDetails = {
             timestamp: new Date().toISOString(),
@@ -1036,13 +1275,8 @@ class ClaudeTerminal {
             // Hide overlay with fade out
             overlay.classList.add('hidden');
 
-            // Mark that user has connected before (for future visits)
-            try {
-                localStorage.setItem('claude_has_connected', 'true');
-                console.log('[LAUNCH] Stored connection permission in localStorage');
-            } catch (e) {
-                console.warn('[LAUNCH] Failed to store permission:', e);
-            }
+            // NOTE: 'claude_has_connected' flag is now set in onOpen()
+            // This ensures it's set on EVERY successful connection, not just tap
 
             // Clear auto-connect timer if exists
             if (this.launchTimer) {
@@ -1064,8 +1298,8 @@ class ClaudeTerminal {
         if (isReconnect) {
             this.launchTimer = setTimeout(() => {
                 console.log('[LAUNCH] Auto-connecting after delay');
-                // Hide overlay
-                overlay.classList.add('hidden');
+                // DON'T hide overlay here - let onMessage() hide it when first output arrives
+                // This prevents black screen if Claude takes longer than 2s to produce output
                 // Remove tap listener
                 overlay.removeEventListener('click', handleTap);
                 // Connect
@@ -1082,6 +1316,26 @@ class ClaudeTerminal {
     showConnectionFailed() {
         console.log('[CIRCUIT BREAKER] Showing connection failed UI');
         this.updateStatus('Connection Failed', 'error');
+
+        // CRITICAL: Hide all other overlays before showing error overlay
+        // This prevents overlay stacking bug where multiple screens show at once
+        const launchOverlay = document.getElementById('tap-to-connect');
+        if (launchOverlay) {
+            launchOverlay.classList.add('hidden');
+            console.log('[CIRCUIT BREAKER] Hid launch overlay');
+        }
+
+        const installBanner = document.getElementById('install-banner');
+        if (installBanner) {
+            installBanner.classList.add('hidden');
+            console.log('[CIRCUIT BREAKER] Hid PWA install banner');
+        }
+
+        const keyboardToolbar = document.getElementById('keyboard-toolbar');
+        if (keyboardToolbar) {
+            keyboardToolbar.classList.add('hidden');
+            console.log('[CIRCUIT BREAKER] Hid keyboard toolbar');
+        }
 
         // Show connection failed overlay
         const overlay = document.getElementById('connection-failed-overlay');
@@ -1266,6 +1520,99 @@ Session:
                 const scrollTop = (cursorY - 5) * lineHeight; // 5 lines of padding
                 viewport.scrollTop = Math.max(0, scrollTop);
             }
+        }
+    }
+
+    scrollToFollow() {
+        // Smart scroll that follows conversation without pushing content off-screen
+        // EXCEPTION: On initial load, ALWAYS scroll to bottom (don't preserve default top position)
+        const viewport = document.querySelector('.xterm-viewport');
+        if (!viewport || !this.term || !this.term.buffer) {
+            return;
+        }
+
+        try {
+            const cursorY = this.term.buffer.active.cursorY;
+            const rows = this.term.rows;
+            const lineHeight = this.term._core._renderService.dimensions.actualCellHeight;
+
+            // Calculate how far user is from bottom
+            const scrollBottom = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+            const nearBottomThreshold = lineHeight * 3; // Within 3 rows of bottom
+
+            // Check if user is near bottom
+            const isNearBottom = scrollBottom <= nearBottomThreshold;
+
+            // INITIAL LOAD: Force scroll to absolute bottom after DOM has painted
+            // This ensures Claude banner is visible immediately on fresh load
+            if (this.isInitialLoad) {
+                // Scroll to maximum position
+                viewport.scrollTop = viewport.scrollHeight;
+                this.isInitialLoad = false; // Only do this once
+
+                // Double-check after another frame (iOS Safari sometimes needs this)
+                requestAnimationFrame(() => {
+                    viewport.scrollTop = viewport.scrollHeight;
+                    console.log(`[SCROLL] Initial load - forced scroll to bottom (scrollTop=${viewport.scrollTop}, scrollHeight=${viewport.scrollHeight})`);
+                });
+                return;
+            }
+
+            // NORMAL OPERATION: Only auto-scroll if user is near bottom (hasn't manually scrolled up)
+            if (!isNearBottom) {
+                console.log('[SCROLL] User scrolled up - preserving position');
+                return;
+            }
+
+            // Scroll to show cursor + 2 rows of context below
+            // This keeps cursor visible without pushing content off-screen
+            const targetScrollTop = Math.max(0, (cursorY - rows + 3) * lineHeight);
+            viewport.scrollTop = targetScrollTop;
+
+            console.log(`[SCROLL] Smart scroll to cursor Y=${cursorY}, scrollTop=${viewport.scrollTop}`);
+        } catch (e) {
+            console.error('[SCROLL] Error in scrollToFollow:', e);
+        }
+    }
+
+    scheduleSmoothScroll() {
+        // Debounce scroll calls to prevent scroll-spam during rapid streaming
+        if (this.scrollDebounceTimer) {
+            clearTimeout(this.scrollDebounceTimer);
+        }
+
+        this.scrollDebounceTimer = setTimeout(() => {
+            this.scrollToFollow();
+            this.scrollDebounceTimer = null;
+        }, this.scrollDebounceDelay);
+    }
+
+    logTiming(marker, description) {
+        // Log timing diagnostic for connection flow analysis
+        if (!this.connectionStartTime) {
+            return; // Not tracking timing
+        }
+
+        const elapsed = Date.now() - this.connectionStartTime;
+        const elapsedSec = (elapsed / 1000).toFixed(2);
+
+        this.timingMarkers[marker] = {
+            elapsed: elapsed,
+            timestamp: Date.now(),
+            description: description
+        };
+
+        console.log(`[TIMING] +${elapsedSec}s - ${marker}: ${description}`);
+
+        // Log summary on first output
+        if (marker === 'first_output') {
+            console.group('[TIMING SUMMARY] Connection Flow');
+            Object.keys(this.timingMarkers).forEach(key => {
+                const marker = this.timingMarkers[key];
+                const sec = (marker.elapsed / 1000).toFixed(2);
+                console.log(`  +${sec}s - ${key}: ${marker.description}`);
+            });
+            console.groupEnd();
         }
     }
 
