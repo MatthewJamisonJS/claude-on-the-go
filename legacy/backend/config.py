@@ -19,7 +19,9 @@ def _get_default_host() -> str:
     if env_host:
         # Allow explicit override (including 0.0.0.0 for advanced users)
         if env_host == "0.0.0.0":  # nosec B104 - String comparison, not binding
-            print("[SECURITY WARNING] Binding to 0.0.0.0 exposes service to all network interfaces!")
+            print(
+                "[SECURITY WARNING] Binding to 0.0.0.0 exposes service to all network interfaces!"
+            )
             print("[SECURITY WARNING] Only use this on trusted networks or behind a firewall.")
         return env_host  # Return user-specified host (validated above)
 
