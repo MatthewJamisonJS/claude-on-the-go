@@ -250,7 +250,22 @@ class ConnectionManager:
             await self.claude.start(self._handle_claude_output)
             self._log("[WS] Claude process started")
 
+            # Clear any stale buffers from previous session
+            if self.current_session_id:
+                old_session = self.session_manager.get_session(self.current_session_id)
+                if old_session:
+                    old_session.output_buffer.clear()
+                    self._log("[WS] Cleared stale buffer from previous session")
+
             # Create new session
+            self.current_session_id = self.session_manager.create_session(self.claude)
+            await self._send_json(
+                websocket, {"type": "session", "session_id": self.current_session_id}
+            )
+        elif not session_id:
+            # Claude alive but fresh connection (no session reconnection)
+            # Create new session for this client
+            self._log("[WS] Creating new session for fresh connection to existing Claude")
             self.current_session_id = self.session_manager.create_session(self.claude)
             await self._send_json(
                 websocket, {"type": "session", "session_id": self.current_session_id}
@@ -300,8 +315,9 @@ class ConnectionManager:
             if ws in self.batchers:
                 self.batchers[ws].add(text)
 
-        # Store in session buffer for replay on reconnection
-        if self.current_session_id:
+        # Store in session buffer ONLY when disconnected (optimization: don't buffer live output)
+        # Client receives output live via flush loop, no need to duplicate in buffer
+        if self.current_session_id and not self.active_connections:
             session = self.session_manager.get_session(self.current_session_id)
             if session:
                 session.add_output(text)
