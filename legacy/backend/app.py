@@ -117,6 +117,15 @@ class ConnectionManager:
         self.current_connection: Optional[WebSocket] = None
         self.current_session_id: Optional[str] = None
 
+        # Track which websockets have received session replay (prevents duplicate replay)
+        self.replayed_websockets: Set[WebSocket] = set()
+
+        # Store initial Claude banner for replay on all connections
+        self.initial_banner: Optional[str] = None
+        self.banner_captured = False
+        self.banner_buffer = []
+        self.banner_max_size = 3000  # Capture first ~3KB (banner + prompt)
+
         # Session management
         self.session_manager = SessionManager(session_timeout=3600)  # 1 hour
 
@@ -200,6 +209,7 @@ class ConnectionManager:
             # Clear all tracking
             self.active_connections.clear()
             self.batchers.clear()
+            self.replayed_websockets.clear()  # Also clear replay tracking
             self._log("[WS] All old connections cleared")
 
         # Now accept the new connection
@@ -221,7 +231,8 @@ class ConnectionManager:
             self._log("[WS] Warning: No cached theme available, theme will not be applied")
 
         # Replay buffered output if reconnecting to existing session
-        if session_id and existing_session:
+        # Only replay if this websocket hasn't received it yet (prevents duplicate replay)
+        if session_id and existing_session and websocket not in self.replayed_websockets:
             buffered = existing_session.get_buffered_output()
             if buffered:
                 buffer_size = existing_session.get_buffer_size()
@@ -232,9 +243,10 @@ class ConnectionManager:
                         "text": buffered,
                         "is_replay": True
                     })
-                    # Clear buffer after successful replay to prevent infinite loop
-                    existing_session.output_buffer.clear()
-                    self._log("[WS] Session history replay complete (buffer cleared)")
+                    # Mark this websocket as having received replay
+                    self.replayed_websockets.add(websocket)
+                    # DON'T clear buffer - preserve history for future reconnections
+                    self._log("[WS] Session history replay complete (history preserved for future reconnections)")
                 except Exception as e:
                     self._log(f"[WS] Failed to replay session history: {e}")
 
@@ -271,6 +283,31 @@ class ConnectionManager:
                 websocket, {"type": "session", "session_id": self.current_session_id}
             )
 
+            # Send initial banner so user sees Claude welcome screen (not blank terminal)
+            if self.initial_banner:
+                self._log(f"[WS] Sending initial banner ({len(self.initial_banner)} chars) to new session")
+                try:
+                    await self._send_json(websocket, {
+                        "type": "output",
+                        "text": self.initial_banner,
+                        "is_replay": False
+                    })
+                except Exception as e:
+                    self._log(f"[WS] Failed to send initial banner: {e}")
+            elif self.banner_buffer:
+                # Banner not fully captured yet, but send what we have so far
+                # This prevents blank terminal on early reconnections
+                pending_banner = "".join(self.banner_buffer)
+                self._log(f"[WS] Sending pending banner ({len(pending_banner)} chars) to new session")
+                try:
+                    await self._send_json(websocket, {
+                        "type": "output",
+                        "text": pending_banner,
+                        "is_replay": False
+                    })
+                except Exception as e:
+                    self._log(f"[WS] Failed to send pending banner: {e}")
+
         # Start flush task if not running
         if self.flush_task is None or self.flush_task.done():
             self._log("[WS] Starting flush task...")
@@ -292,6 +329,7 @@ class ConnectionManager:
         """Handle WebSocket disconnection"""
         self.active_connections.discard(websocket)
         self.batchers.pop(websocket, None)
+        self.replayed_websockets.discard(websocket)  # Clean up replay tracking
 
         # Clear current connection if it's the one disconnecting
         if self.current_connection == websocket:
@@ -310,6 +348,13 @@ class ConnectionManager:
 
     async def _handle_claude_output(self, text: str):
         """Handle output from claude process"""
+        # Capture initial banner for replay on future connections
+        # Capture ALL output until user sends first input
+        if not self.banner_captured:
+            self.banner_buffer.append(text)
+            # Don't auto-complete - wait for first user input to mark as captured
+            # This ensures we capture the complete banner + initial prompt state
+
         # Add to all batchers
         for ws in list(self.active_connections):
             if ws in self.batchers:
@@ -392,6 +437,12 @@ class ConnectionManager:
 
     async def handle_input(self, text: str, connection_id: str):
         """Handle user input with validation and sanitization"""
+        # Mark banner as captured on first user input
+        if not self.banner_captured and self.banner_buffer:
+            self.initial_banner = "".join(self.banner_buffer)
+            self.banner_captured = True
+            self._log(f"[BANNER] Captured initial banner on first user input ({len(self.initial_banner)} chars)")
+
         # Sanitize input
         sanitized = sanitize_input(text, allow_ansi=True)
 

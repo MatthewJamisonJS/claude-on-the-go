@@ -18,6 +18,7 @@ class ClaudeTerminal {
         }
         this.ws = null;
         this.connected = false;
+        this.connecting = false;  // Guard against duplicate connection attempts
 
         // Reconnection config
         this.reconnectBaseDelay = 1000;      // 1s base
@@ -460,6 +461,21 @@ class ClaudeTerminal {
     }
 
     connect() {
+        // Guard: Prevent duplicate connection attempts
+        if (this.connecting) {
+            console.log('[WS] Connection already in progress - skipping duplicate attempt');
+            return;
+        }
+
+        if (this.connected) {
+            console.log('[WS] Already connected - skipping duplicate attempt');
+            return;
+        }
+
+        console.log('[WS] Initiating connection attempt');
+        this.connecting = true;
+
+        // Close existing WebSocket if any
         if (this.ws) {
             this.ws.close();
         }
@@ -484,6 +500,7 @@ class ClaudeTerminal {
 
         } catch (error) {
             console.error('[WS] Connection error:', error);
+            this.connecting = false;
             this.scheduleReconnect();
         }
     }
@@ -491,10 +508,19 @@ class ClaudeTerminal {
     onOpen() {
         console.log('[WS] Connected');
         this.connected = true;
+        this.connecting = false;  // Connection successful, clear guard
         this.currentReconnectDelay = this.reconnectBaseDelay;
         this.reconnectAttempts = 0;  // Reset failed attempts on successful connection
         this.consecutiveFailures = 0;  // Reset circuit breaker counter
         this.circuitBreakerTripped = false;  // Reset circuit breaker state
+
+        // Clear launch timer if it exists (connection succeeded before timer fired)
+        if (this.launchTimer) {
+            console.log('[WS] Clearing launch timer (connection succeeded)');
+            clearTimeout(this.launchTimer);
+            this.launchTimer = null;
+        }
+
         this.updateStatus('Connected', 'connected');
 
         // Send initial terminal dimensions after a brief delay
@@ -508,6 +534,15 @@ class ClaudeTerminal {
 
         // Flush input queue
         this.flushInputQueue();
+
+        // Focus terminal once connection is established
+        // This makes terminal immediately interactive without requiring tap
+        try {
+            this.term.focus();
+            console.log('[TERM] Auto-focused terminal on connection');
+        } catch (e) {
+            console.warn('[TERM] Failed to focus terminal:', e);
+        }
     }
 
     onMessage(event) {
@@ -697,7 +732,15 @@ class ClaudeTerminal {
         console.groupEnd();
 
         this.connected = false;
+        this.connecting = false;  // Clear guard on disconnect
         this.updateStatus('Disconnected', 'disconnected');
+
+        // Clear launch timer before scheduling reconnect to prevent conflicts
+        if (this.launchTimer) {
+            console.log('[WS] Clearing launch timer (connection closed)');
+            clearTimeout(this.launchTimer);
+            this.launchTimer = null;
+        }
 
         // Stop heartbeat
         this.stopHeartbeat();
@@ -707,8 +750,22 @@ class ClaudeTerminal {
     }
 
     scheduleReconnect() {
+        // Clear any existing timers to prevent conflicts
         if (this.reconnectTimer) {
             clearTimeout(this.reconnectTimer);
+        }
+
+        // Clear launch timer if it exists (take control of reconnection)
+        if (this.launchTimer) {
+            console.log('[RECONNECT] Clearing launch timer (taking over reconnection)');
+            clearTimeout(this.launchTimer);
+            this.launchTimer = null;
+        }
+
+        // Don't schedule reconnect if already connecting
+        if (this.connecting) {
+            console.log('[RECONNECT] Connection already in progress - skipping schedule');
+            return;
         }
 
         // Increment failed attempts counters
@@ -921,6 +978,17 @@ class ClaudeTerminal {
     }
 
     showLaunchingScreen(isReconnect = false) {
+        // Guard: Don't show if already connected or connecting
+        if (this.connected) {
+            console.log('[LAUNCH] Already connected - skipping launch screen');
+            return;
+        }
+
+        if (this.connecting) {
+            console.log('[LAUNCH] Connection in progress - skipping launch screen');
+            return;
+        }
+
         const overlay = document.getElementById('tap-to-connect');
         const titleEl = document.getElementById('tap-title');
         const messageEl = document.getElementById('tap-message');
@@ -931,6 +999,13 @@ class ClaudeTerminal {
             // Fallback to auto-connect if overlay missing
             this.connect();
             return;
+        }
+
+        // Clear any existing launch timer before creating new one (prevent multiple timers)
+        if (this.launchTimer) {
+            console.log('[LAUNCH] Clearing existing launch timer');
+            clearTimeout(this.launchTimer);
+            this.launchTimer = null;
         }
 
         // Update text based on mode
