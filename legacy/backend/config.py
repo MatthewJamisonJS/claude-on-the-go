@@ -4,7 +4,40 @@ Loads settings from environment variables with secure defaults.
 """
 
 import os
+import socket
 from typing import List
+
+
+def _get_default_host() -> str:
+    """
+    Auto-detect local IP address for secure binding (LAN only, never 0.0.0.0).
+
+    Returns first active non-localhost IP, or 127.0.0.1 if none found.
+    Can be overridden by BACKEND_HOST env var (use with caution).
+    """
+    env_host = os.getenv("BACKEND_HOST")
+    if env_host:
+        # Allow explicit override (including 0.0.0.0 for advanced users)
+        if env_host == "0.0.0.0":  # nosec B104 - String comparison, not binding
+            print("[SECURITY WARNING] Binding to 0.0.0.0 exposes service to all network interfaces!")
+            print("[SECURITY WARNING] Only use this on trusted networks or behind a firewall.")
+        return env_host  # Return user-specified host (validated above)
+
+    # Auto-detect first active local IP
+    try:
+        hostname = socket.gethostname()
+        addr_infos = socket.getaddrinfo(hostname, None)
+
+        for addr_info in addr_infos:
+            ip = addr_info[4][0]
+            # Return first non-localhost IPv4 address
+            if ip != "127.0.0.1" and ":" not in ip:
+                return ip
+    except Exception:
+        pass
+
+    # Fallback to localhost (secure default)
+    return "127.0.0.1"
 
 
 class Config:
@@ -19,8 +52,8 @@ class Config:
     ENABLE_AUTH: bool = os.getenv("ENABLE_AUTH", "false").lower() == "true"
     AUTH_TOKEN: str = os.getenv("AUTH_TOKEN", "")
 
-    # Network settings - auto-detect if not specified
-    BACKEND_HOST: str = os.getenv("BACKEND_HOST", "0.0.0.0")
+    # Network settings - auto-detect local IP for security (no 0.0.0.0 by default)
+    BACKEND_HOST: str = _get_default_host()
     BACKEND_PORT: int = int(os.getenv("BACKEND_PORT", "8000"))
     FRONTEND_PORT: int = int(os.getenv("FRONTEND_PORT", "8001"))
 
