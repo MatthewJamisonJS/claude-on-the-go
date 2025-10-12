@@ -232,7 +232,9 @@ class ConnectionManager:
                         "text": buffered,
                         "is_replay": True
                     })
-                    self._log("[WS] Session history replay complete")
+                    # Clear buffer after successful replay to prevent infinite loop
+                    existing_session.output_buffer.clear()
+                    self._log("[WS] Session history replay complete (buffer cleared)")
                 except Exception as e:
                     self._log(f"[WS] Failed to replay session history: {e}")
 

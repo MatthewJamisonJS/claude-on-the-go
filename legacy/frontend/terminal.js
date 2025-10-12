@@ -554,9 +554,9 @@ class ClaudeTerminal {
                 const isReplay = message.is_replay || false;
 
                 if (isReplay) {
-                    // Clear terminal before replaying history
+                    // Replay session history (don't clear terminal - just append)
                     console.log('[WS OUTPUT] Replaying session history...');
-                    this.term.clear();
+                    // Don't clear! Just append the buffered output
                     this.term.write(message.text);
                     this.showReplayComplete();
                 } else {
