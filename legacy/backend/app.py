@@ -160,6 +160,8 @@ class ConnectionManager:
         # Apply redaction if enabled
         if Config.LOG_REDACTION:
             message = redact_logs(message, enabled=True)
+        # Prevent log injection by replacing newlines with spaces
+        message = message.replace("\n", " ").replace("\r", " ")
         # Use logger with automatic flushing
         logger.info(message)
 
@@ -187,12 +189,15 @@ class ConnectionManager:
         self._log("[WS] Starting connection...")
 
         # Check for session reconnection
+        existing_session = None  # Initialize to prevent NameError
         if session_id:
             existing_session = self.session_manager.get_session(session_id)
             if existing_session:
                 self._log(f"[WS] Reconnecting to existing session {session_id}")
                 self.claude = existing_session.claude_wrapper
                 self.current_session_id = session_id
+            else:
+                self._log(f"[WS] Session {session_id} not found - will create new session")
 
         # SINGLE-USER GUARD: Close all existing connections
         if self.active_connections:
@@ -229,6 +234,15 @@ class ConnectionManager:
                 self._log(f"[WS] Failed to send theme: {e}")
         else:
             self._log("[WS] Warning: No cached theme available, theme will not be applied")
+
+        # Send session confirmation for reconnections
+        if existing_session:
+            self._log(f"[WS] Confirming session reconnection: {self.current_session_id}")
+            await self._send_json(websocket, {
+                "type": "session",
+                "session_id": self.current_session_id,
+                "reconnected": True
+            })
 
         # Replay buffered output if reconnecting to existing session
         # Only replay if this websocket hasn't received it yet (prevents duplicate replay)
@@ -538,7 +552,8 @@ async def lifespan(app: FastAPI):
     for ws in list(manager.active_connections):
         try:
             await ws.close()
-        except:
+        except Exception:
+            # Ignore errors during shutdown - websocket may already be closed
             pass
 
 

@@ -44,6 +44,7 @@ def _get_default_host() -> str:
             if ip != "127.0.0.1" and ":" not in ip:
                 return ip
     except Exception:
+        # Socket detection can fail safely - fallback to 127.0.0.1 below
         pass
 
     # Fallback to localhost (secure default)
