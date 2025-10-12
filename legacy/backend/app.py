@@ -36,12 +36,11 @@ logger.handlers.clear()
 
 # File handler only - launcher captures stdout during startup, then we write to file directly
 log_formatter = logging.Formatter(
-    '%(asctime)s [%(levelname)s] %(message)s',
-    datefmt='%Y-%m-%d %H:%M:%S'
+    "%(asctime)s [%(levelname)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
 )
 
 try:
-    file_handler = logging.FileHandler('../../backend.log', mode='a')
+    file_handler = logging.FileHandler("../../backend.log", mode="a")
     file_handler.setLevel(logging.INFO)
     file_handler.setFormatter(log_formatter)
     logger.addHandler(file_handler)
@@ -238,11 +237,10 @@ class ConnectionManager:
         # Send session confirmation for reconnections
         if existing_session:
             self._log(f"[WS] Confirming session reconnection: {self.current_session_id}")
-            await self._send_json(websocket, {
-                "type": "session",
-                "session_id": self.current_session_id,
-                "reconnected": True
-            })
+            await self._send_json(
+                websocket,
+                {"type": "session", "session_id": self.current_session_id, "reconnected": True},
+            )
 
         # Replay buffered output if reconnecting to existing session
         # Only replay if this websocket hasn't received it yet (prevents duplicate replay)
@@ -250,17 +248,19 @@ class ConnectionManager:
             buffered = existing_session.get_buffered_output()
             if buffered:
                 buffer_size = existing_session.get_buffer_size()
-                self._log(f"[WS] Replaying {buffer_size} bytes ({len(buffered)} chars) of session history")
+                self._log(
+                    f"[WS] Replaying {buffer_size} bytes ({len(buffered)} chars) of session history"
+                )
                 try:
-                    await self._send_json(websocket, {
-                        "type": "output",
-                        "text": buffered,
-                        "is_replay": True
-                    })
+                    await self._send_json(
+                        websocket, {"type": "output", "text": buffered, "is_replay": True}
+                    )
                     # Mark this websocket as having received replay
                     self.replayed_websockets.add(websocket)
                     # DON'T clear buffer - preserve history for future reconnections
-                    self._log("[WS] Session history replay complete (history preserved for future reconnections)")
+                    self._log(
+                        "[WS] Session history replay complete (history preserved for future reconnections)"
+                    )
                 except Exception as e:
                     self._log(f"[WS] Failed to replay session history: {e}")
 
@@ -299,26 +299,27 @@ class ConnectionManager:
 
             # Send initial banner so user sees Claude welcome screen (not blank terminal)
             if self.initial_banner:
-                self._log(f"[WS] Sending initial banner ({len(self.initial_banner)} chars) to new session")
+                self._log(
+                    f"[WS] Sending initial banner ({len(self.initial_banner)} chars) to new session"
+                )
                 try:
-                    await self._send_json(websocket, {
-                        "type": "output",
-                        "text": self.initial_banner,
-                        "is_replay": False
-                    })
+                    await self._send_json(
+                        websocket,
+                        {"type": "output", "text": self.initial_banner, "is_replay": False},
+                    )
                 except Exception as e:
                     self._log(f"[WS] Failed to send initial banner: {e}")
             elif self.banner_buffer:
                 # Banner not fully captured yet, but send what we have so far
                 # This prevents blank terminal on early reconnections
                 pending_banner = "".join(self.banner_buffer)
-                self._log(f"[WS] Sending pending banner ({len(pending_banner)} chars) to new session")
+                self._log(
+                    f"[WS] Sending pending banner ({len(pending_banner)} chars) to new session"
+                )
                 try:
-                    await self._send_json(websocket, {
-                        "type": "output",
-                        "text": pending_banner,
-                        "is_replay": False
-                    })
+                    await self._send_json(
+                        websocket, {"type": "output", "text": pending_banner, "is_replay": False}
+                    )
                 except Exception as e:
                     self._log(f"[WS] Failed to send pending banner: {e}")
 
@@ -455,7 +456,9 @@ class ConnectionManager:
         if not self.banner_captured and self.banner_buffer:
             self.initial_banner = "".join(self.banner_buffer)
             self.banner_captured = True
-            self._log(f"[BANNER] Captured initial banner on first user input ({len(self.initial_banner)} chars)")
+            self._log(
+                f"[BANNER] Captured initial banner on first user input ({len(self.initial_banner)} chars)"
+            )
 
         # Sanitize input
         sanitized = sanitize_input(text, allow_ansi=True)

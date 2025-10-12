@@ -50,7 +50,7 @@ class Session:
 
     def get_buffered_output(self) -> str:
         """Get all buffered output as single string"""
-        return ''.join(self.output_buffer)
+        return "".join(self.output_buffer)
 
     def get_buffer_size(self) -> int:
         """Get current buffer size in bytes"""
@@ -124,7 +124,9 @@ class SessionManager:
 
         # Touch to update activity
         session.touch()
-        logger.info(f"[SESSION] Reconnected to session {session_id} (age: {session.age_seconds():.0f}s)")
+        logger.info(
+            f"[SESSION] Reconnected to session {session_id} (age: {session.age_seconds():.0f}s)"
+        )
 
         return session
 

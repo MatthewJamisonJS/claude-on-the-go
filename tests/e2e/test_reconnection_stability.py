@@ -3,9 +3,10 @@ E2E test for reconnection stability and launch screen behavior.
 Tests the fixes for reconnection loop and banner display issues.
 """
 
+import time
+
 import pytest
 from playwright.sync_api import Page, expect
-import time
 
 
 @pytest.fixture
@@ -34,11 +35,12 @@ def test_no_reconnection_loop(iphone_context):
     # Track console messages
     console_messages = []
 
-    page.on("console", lambda msg: console_messages.append({
-        "type": msg.type,
-        "text": msg.text,
-        "timestamp": time.time()
-    }))
+    page.on(
+        "console",
+        lambda msg: console_messages.append(
+            {"type": msg.type, "text": msg.text, "timestamp": time.time()}
+        ),
+    )
 
     # Navigate to app
     page.goto("http://192.168.1.83:8000")
@@ -77,7 +79,11 @@ def test_no_reconnection_loop(iphone_context):
             connect_logs.append(msg)
         elif "[WS] Connection closed" in text or "[WS] Disconnected" in text:
             disconnect_logs.append(msg)
-        elif "skipping duplicate" in text.lower() or "already connected" in text.lower() or "already connecting" in text.lower():
+        elif (
+            "skipping duplicate" in text.lower()
+            or "already connected" in text.lower()
+            or "already connecting" in text.lower()
+        ):
             guard_logs.append(msg)
 
     print(f"[TEST] Connection attempts: {len(connect_logs)}")
@@ -93,10 +99,14 @@ def test_no_reconnection_loop(iphone_context):
 
     # Assertions
     # Should have 1 connection attempt initially, maybe 2 max (if auto-reconnect triggered once)
-    assert len(connect_logs) <= 2, f"Too many connection attempts ({len(connect_logs)}), indicates reconnection loop"
+    assert (
+        len(connect_logs) <= 2
+    ), f"Too many connection attempts ({len(connect_logs)}), indicates reconnection loop"
 
     # Should have 0-1 disconnections
-    assert len(disconnect_logs) <= 1, f"Too many disconnections ({len(disconnect_logs)}), indicates reconnection loop"
+    assert (
+        len(disconnect_logs) <= 1
+    ), f"Too many disconnections ({len(disconnect_logs)}), indicates reconnection loop"
 
     # If guards activated, that's good (means duplicate attempts were prevented)
     if guard_logs:
@@ -122,10 +132,7 @@ def test_banner_appears_immediately(iphone_context):
     page = iphone_context.new_page()
 
     console_messages = []
-    page.on("console", lambda msg: console_messages.append({
-        "type": msg.type,
-        "text": msg.text
-    }))
+    page.on("console", lambda msg: console_messages.append({"type": msg.type, "text": msg.text}))
 
     # Navigate to app
     page.goto("http://192.168.1.83:8000")
@@ -142,12 +149,18 @@ def test_banner_appears_immediately(iphone_context):
     time.sleep(2)
 
     # Check for banner text in console logs (xterm.js writes will appear in logs)
-    output_logs = [msg["text"] for msg in console_messages if "[WS] Received" in msg["text"] or "output" in msg["text"]]
+    output_logs = [
+        msg["text"]
+        for msg in console_messages
+        if "[WS] Received" in msg["text"] or "output" in msg["text"]
+    ]
 
     # Terminal should have content (not just blank cursor)
     # We can't easily check xterm.js canvas content, but we can verify logs show banner was sent
-    banner_sent = any("Sending initial banner" in msg["text"] or "Sending pending banner" in msg["text"]
-                     for msg in console_messages)
+    banner_sent = any(
+        "Sending initial banner" in msg["text"] or "Sending pending banner" in msg["text"]
+        for msg in console_messages
+    )
 
     # Check if banner was sent
     print(f"[TEST] Banner sent: {banner_sent}")
