@@ -47,6 +47,20 @@ claude-on-the-go lets you use the [Claude Code CLI](https://claude.ai/download) 
 - 🎉 Showing off Claude to friends on your phone
 - 🎨 Actually using that sweet terminal theme you spent hours configuring😅
 
+## 🆙 Upgrading to v1.2
+
+Already have claude-on-the-go? Update to get the latest fixes:
+
+```bash
+cd claude-on-the-go
+git pull origin main
+./install.sh  # Reinstall dependencies (handles any new requirements)
+```
+
+That's it! Restart with `./start.sh` to enjoy the new features.
+
+---
+
 ## 🚀 Quick Start
 
 ### ⚙️ One-Command Installation
