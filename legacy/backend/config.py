@@ -25,7 +25,8 @@ class Config:
     FRONTEND_PORT: int = int(os.getenv("FRONTEND_PORT", "8001"))
 
     # Rate limiting
-    RATE_LIMIT_MESSAGES: int = int(os.getenv("RATE_LIMIT_MESSAGES", "10"))
+    # Increased to 100 msg/sec to support real-time typing (each keystroke = 1 message)
+    RATE_LIMIT_MESSAGES: int = int(os.getenv("RATE_LIMIT_MESSAGES", "100"))
     RATE_LIMIT_BYTES: int = int(os.getenv("RATE_LIMIT_BYTES", "100000"))
 
     # Logging

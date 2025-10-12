@@ -26,10 +26,25 @@ class ClaudeTerminal {
         this.reconnectJitter = 0.3;           // ±30% jitter
         this.currentReconnectDelay = this.reconnectBaseDelay;
         this.reconnectTimer = null;
+        this.reconnectAttempts = 0;           // Track failed attempts
+        this.maxReconnectBeforeReset = 3;     // Clear session after 3 failed attempts
+
+        // Circuit breaker to prevent infinite reconnection loop
+        this.maxConsecutiveFailures = 5;     // Stop after 5 consecutive failures
+        this.consecutiveFailures = 0;         // Counter for consecutive failures
+        this.circuitBreakerTripped = false;   // Circuit breaker state
+
+        // Error diagnostics tracking
+        this.errorHistory = [];               // Last 10 errors with full context
+        this.maxErrorHistory = 10;            // Keep last 10 errors
+        this.lastErrorDetails = null;         // Most recent error for UI display
 
         // Heartbeat config
         this.heartbeatInterval = 30000;       // 30s
         this.heartbeatTimer = null;
+
+        // Launch screen timer
+        this.launchTimer = null;
 
         // Terminal
         this.term = null;
@@ -96,8 +111,29 @@ class ClaudeTerminal {
             this.fitAddon.fit();
             console.log(`[INIT] Terminal sized to ${this.term.rows}x${this.term.cols}`);
 
-            // Connect WebSocket AFTER terminal is properly fitted
-            this.connect();
+            // iOS Safari WebSocket restriction workaround
+            // Smart auto-connect: prioritize session persistence over first-time tap
+            if (isMobile) {
+                const hasSession = this.sessionId !== null;
+                const hasConnectedBefore = localStorage.getItem('claude_has_connected');
+
+                if (hasSession) {
+                    // Has active session - show launching screen with auto-connect
+                    console.log('[INIT] Found existing session - showing launching screen');
+                    this.showLaunchingScreen(true);
+                } else if (hasConnectedBefore) {
+                    // User has connected before but no active session - show launching screen
+                    console.log('[INIT] Returning mobile user - showing launching screen');
+                    this.showLaunchingScreen(true);
+                } else {
+                    // True first-time visitor - show tap overlay
+                    console.log('[INIT] First mobile visit - showing tap overlay');
+                    this.showTapToConnect();
+                }
+            } else {
+                // Desktop - auto-connect
+                this.connect();
+            }
         }, fitDelay);
 
         // Handle terminal input
@@ -167,6 +203,149 @@ class ClaudeTerminal {
         }
 
         // NOTE: Connect is now called after initial fit (see setTimeout above)
+
+        // Phase 2: Page Visibility API for session resurrection
+        // Automatically reconnect when user returns to the app
+        this.setupVisibilityHandler();
+
+        // Mobile keyboard toolbar setup
+        if (isMobile) {
+            this.setupKeyboardToolbar();
+        }
+    }
+
+    setupVisibilityHandler() {
+        // Phase 2 & 3: Handle app switching and backgrounding with iOS-specific events
+
+        // Track background state
+        let wasConnectedBeforeBackground = false;
+
+        // Standard visibility change (works on all platforms)
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                // App went to background
+                console.log('[VISIBILITY] App backgrounded - pausing heartbeat');
+                wasConnectedBeforeBackground = this.connected;
+                // Don't close connection immediately - give user time to return
+                this.stopHeartbeat();
+            } else {
+                // App returned to foreground
+                console.log('[VISIBILITY] App foregrounded - checking connection');
+
+                if (!this.connected && this.sessionId) {
+                    // Connection lost while backgrounded - show launching screen
+                    console.log('[VISIBILITY] Reconnecting after app switch');
+                    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+                    if (isMobile) {
+                        this.showLaunchingScreen(true);
+                    } else {
+                        this.connect();
+                    }
+                } else if (this.connected) {
+                    // Still connected - restart heartbeat
+                    console.log('[VISIBILITY] Connection maintained - resuming heartbeat');
+                    this.startHeartbeat();
+                } else if (!this.sessionId) {
+                    // No session at all - this is expected for first-time users
+                    console.log('[VISIBILITY] No session to reconnect');
+                }
+            }
+        });
+
+        // Phase 3: iOS-specific events for better background detection
+        // pageshow/pagehide are more reliable on iOS Safari
+        window.addEventListener('pagehide', () => {
+            console.log('[PAGEHIDE] iOS page suspended');
+            wasConnectedBeforeBackground = this.connected;
+            this.stopHeartbeat();
+        });
+
+        window.addEventListener('pageshow', (event) => {
+            console.log('[PAGESHOW] iOS page resumed', { persisted: event.persisted });
+
+            if (event.persisted) {
+                // Page was restored from bfcache (back/forward cache)
+                // This happens when using iOS multitasking or switching tabs
+                console.log('[PAGESHOW] Restored from bfcache - checking connection');
+
+                if (!this.connected && this.sessionId) {
+                    console.log('[PAGESHOW] Reconnecting after bfcache restore');
+                    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+                    if (isMobile) {
+                        this.showLaunchingScreen(true);
+                    } else {
+                        this.connect();
+                    }
+                } else if (this.connected) {
+                    this.startHeartbeat();
+                }
+            }
+        });
+
+        // Phase 3: Handle focus/blur for additional resilience
+        window.addEventListener('focus', () => {
+            console.log('[FOCUS] Window gained focus');
+            if (!this.connected && this.sessionId) {
+                console.log('[FOCUS] Reconnecting on window focus');
+                const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+                if (isMobile) {
+                    this.showLaunchingScreen(true);
+                } else {
+                    this.connect();
+                }
+            }
+        });
+
+        window.addEventListener('blur', () => {
+            console.log('[BLUR] Window lost focus');
+            // Don't do anything drastic - just log
+        });
+
+        console.log('[VISIBILITY] Complete visibility/background management initialized');
+    }
+
+    setupKeyboardToolbar() {
+        const toolbar = document.getElementById('keyboard-toolbar');
+        if (!toolbar) {
+            console.warn('[TOOLBAR] Keyboard toolbar element not found');
+            return;
+        }
+
+        // Show toolbar on mobile
+        toolbar.classList.remove('hidden');
+
+        // Special key sequences
+        const keySequences = {
+            'tab': '\t',                // Tab key
+            'shift-tab': '\x1b[Z',      // Shift+Tab (backtab) for cycling backwards
+            'ctrl-c': '\x03',           // Ctrl+C (SIGINT)
+            'esc': '\x1b',              // Escape key
+            'ctrl-d': '\x04',           // Ctrl+D (EOF)
+        };
+
+        // Handle button clicks
+        toolbar.querySelectorAll('.key-btn').forEach(button => {
+            button.addEventListener('click', (e) => {
+                e.preventDefault();
+                const key = button.getAttribute('data-key');
+                const sequence = keySequences[key];
+
+                if (sequence) {
+                    console.log(`[TOOLBAR] Sending key: ${key}`);
+                    this.handleTerminalInput(sequence);
+
+                    // Visual feedback
+                    button.style.background = 'rgba(183, 168, 255, 0.5)';
+                    setTimeout(() => {
+                        button.style.background = '';
+                    }, 150);
+                } else {
+                    console.warn(`[TOOLBAR] Unknown key: ${key}`);
+                }
+            });
+        });
+
+        console.log('[TOOLBAR] Mobile keyboard toolbar initialized');
     }
 
     loadSessionFromStorage() {
@@ -197,6 +376,87 @@ class ClaudeTerminal {
         } catch (e) {
             console.warn('[SESSION] Failed to clear session ID:', e);
         }
+    }
+
+    getCloseCodeDescription(code) {
+        // Map WebSocket close codes to human-readable descriptions
+        const codes = {
+            1000: 'Normal Closure',
+            1001: 'Going Away',
+            1002: 'Protocol Error',
+            1003: 'Unsupported Data',
+            1004: 'Reserved',
+            1005: 'No Status Received',
+            1006: 'Abnormal Closure',
+            1007: 'Invalid Frame Payload Data',
+            1008: 'Policy Violation',
+            1009: 'Message Too Big',
+            1010: 'Mandatory Extension',
+            1011: 'Internal Server Error',
+            1012: 'Service Restart',
+            1013: 'Try Again Later',
+            1014: 'Bad Gateway',
+            1015: 'TLS Handshake Failure'
+        };
+
+        const description = codes[code] || `Unknown Code (${code})`;
+
+        // Add helpful context for common issues
+        if (code === 1006) {
+            return `${description} - Connection never established or lost unexpectedly`;
+        } else if (code === 1001) {
+            return `${description} - Server is shutting down or client navigated away`;
+        } else if (code === 1011) {
+            return `${description} - Server encountered an error`;
+        }
+
+        return description;
+    }
+
+    getDiagnostics() {
+        // Gather comprehensive diagnostic information
+        const diagnostics = {
+            timestamp: new Date().toISOString(),
+            url: this.wsUrl + (this.sessionId ? `?session_id=${this.sessionId}` : ''),
+            online: navigator.onLine,
+            readyState: this.ws ? this.ws.readyState : null,
+            readyStateText: this.ws ? ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'][this.ws.readyState] : 'NOT_CREATED',
+            connectionStatus: {
+                connected: this.connected,
+                reconnectAttempts: this.reconnectAttempts,
+                consecutiveFailures: this.consecutiveFailures,
+                circuitBreakerTripped: this.circuitBreakerTripped
+            },
+            lastError: this.lastErrorDetails,
+            recentErrors: this.errorHistory.slice(-5),
+            browser: {
+                userAgent: navigator.userAgent,
+                platform: navigator.platform,
+                language: navigator.language
+            },
+            session: {
+                hasSession: !!this.sessionId,
+                sessionId: this.sessionId ? this.sessionId.substring(0, 8) + '...' : null
+            }
+        };
+
+        return diagnostics;
+    }
+
+    logDiagnostics() {
+        const diag = this.getDiagnostics();
+        console.group('%c[DIAGNOSTICS] Connection Status', 'color: #f59e0b; font-weight: bold');
+        console.log('URL:', diag.url);
+        console.log('WebSocket State:', diag.readyStateText);
+        console.log('Online:', diag.online);
+        console.log('Connection:', diag.connectionStatus);
+        if (diag.lastError) {
+            console.log('Last Error:', diag.lastError);
+        }
+        if (diag.recentErrors.length > 0) {
+            console.log('Recent Errors:', diag.recentErrors);
+        }
+        console.groupEnd();
     }
 
     connect() {
@@ -232,6 +492,9 @@ class ClaudeTerminal {
         console.log('[WS] Connected');
         this.connected = true;
         this.currentReconnectDelay = this.reconnectBaseDelay;
+        this.reconnectAttempts = 0;  // Reset failed attempts on successful connection
+        this.consecutiveFailures = 0;  // Reset circuit breaker counter
+        this.circuitBreakerTripped = false;  // Reset circuit breaker state
         this.updateStatus('Connected', 'connected');
 
         // Send initial terminal dimensions after a brief delay
@@ -281,8 +544,12 @@ class ClaudeTerminal {
                 }
 
             } else if (msgType === 'output') {
-                // DEBUG: Log output details
-                console.log(`[WS OUTPUT] Writing ${message.text.length} chars:`, message.text.substring(0, 50));
+                // DEBUG: Log output details with diagnostics
+                if (message.text === null || message.text === undefined) {
+                    console.warn('[WS OUTPUT] Received output message with missing text field:', JSON.stringify(message));
+                }
+                const preview = (message.text || '').substring(0, 50);
+                console.log(`[WS OUTPUT] Writing ${(message.text || '').length} chars:`, preview || '(empty)');
 
                 const isReplay = message.is_replay || false;
 
@@ -307,26 +574,128 @@ class ClaudeTerminal {
                 // Respond to heartbeat ping
                 this.sendMessage({ type: 'pong' });
 
+            } else if (msgType === 'pong') {
+                // Silently accept pong messages from server
+                // (We send pong in response to ping, but shouldn't normally receive pong)
+                // This prevents "Unknown message type" errors in console
+
             } else if (msgType === 'error') {
-                console.error('[WS ERROR]', message.text || message.message);
-                this.term.write(`\r\n\x1b[31mError: ${message.text || message.message}\x1b[0m\r\n`);
+                const errorMsg = message.text || message.message || '(no error message)';
+                console.error('[WS ERROR]', errorMsg);
+                // Log full message structure for debugging if no text/message
+                if (!message.text && !message.message) {
+                    console.error('[WS ERROR] Missing error message. Full message:', JSON.stringify(message));
+                }
+                this.term.write(`\r\n\x1b[31mError: ${errorMsg}\x1b[0m\r\n`);
 
             } else {
-                console.log('[WS] Unknown message type:', msgType);
+                console.log('[WS] Unknown message type:', msgType, 'Full message:', JSON.stringify(message));
             }
 
         } catch (error) {
             console.error('[WS] Message parse error:', error);
+            console.error('[WS] Raw event data:', event.data);
         }
     }
 
     onError(error) {
-        console.error('[WS] Error:', error);
+        // Capture comprehensive error diagnostics
+        const errorDetails = {
+            timestamp: new Date().toISOString(),
+            type: 'error',
+            url: this.wsUrl + (this.sessionId ? `?session_id=${this.sessionId}` : ''),
+            readyState: this.ws ? this.ws.readyState : null,
+            readyStateText: this.ws ? ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'][this.ws.readyState] : 'NOT_CREATED',
+            online: navigator.onLine,
+            attempt: this.reconnectAttempts + 1,
+            consecutiveFailures: this.consecutiveFailures + 1,
+            error: {
+                // WebSocket errors are minimal in browsers for security
+                type: error.type,
+                isTrusted: error.isTrusted,
+                message: 'WebSocket error (details unavailable in browser)'
+            }
+        };
+
+        // Store in error history
+        this.errorHistory.push(errorDetails);
+        if (this.errorHistory.length > this.maxErrorHistory) {
+            this.errorHistory.shift(); // Remove oldest
+        }
+
+        this.lastErrorDetails = errorDetails;
+
+        // Enhanced console logging with grouped output
+        console.group('%c[WS ERROR] Connection Attempt Failed', 'color: #ef4444; font-weight: bold');
+        console.log('Timestamp:', errorDetails.timestamp);
+        console.log('URL:', errorDetails.url);
+        console.log('WebSocket State:', `${errorDetails.readyStateText} (${errorDetails.readyState})`);
+        console.log('Network Online:', errorDetails.online);
+        console.log('Attempt:', errorDetails.attempt);
+        console.log('Consecutive Failures:', errorDetails.consecutiveFailures + '/' + this.maxConsecutiveFailures);
+        console.log('Error Event:', error);
+
+        // Provide troubleshooting hints
+        if (!errorDetails.online) {
+            console.warn('💡 Device appears offline - check network connection');
+        } else if (errorDetails.readyState === 0) {
+            console.warn('💡 Connection never established - server may be unreachable or refusing connections');
+        }
+
+        console.groupEnd();
+
         this.updateStatus('Error', 'error');
     }
 
     onClose(event) {
-        console.log('[WS] Disconnected:', event.code, event.reason);
+        // Capture comprehensive close event diagnostics
+        const closeDetails = {
+            timestamp: new Date().toISOString(),
+            type: 'close',
+            url: this.wsUrl + (this.sessionId ? `?session_id=${this.sessionId}` : ''),
+            code: event.code,
+            codeDescription: this.getCloseCodeDescription(event.code),
+            reason: event.reason || '(no reason provided)',
+            wasClean: event.wasClean,
+            online: navigator.onLine,
+            attempt: this.reconnectAttempts + 1,
+            consecutiveFailures: this.consecutiveFailures + 1
+        };
+
+        // Store in error history
+        this.errorHistory.push(closeDetails);
+        if (this.errorHistory.length > this.maxErrorHistory) {
+            this.errorHistory.shift(); // Remove oldest
+        }
+
+        this.lastErrorDetails = closeDetails;
+
+        // Enhanced console logging with grouped output
+        console.group('%c[WS CLOSE] Connection Closed', 'color: #f59e0b; font-weight: bold');
+        console.log('Timestamp:', closeDetails.timestamp);
+        console.log('Close Code:', `${event.code} - ${closeDetails.codeDescription}`);
+        console.log('Reason:', closeDetails.reason);
+        console.log('Clean Closure:', closeDetails.wasClean);
+        console.log('Network Online:', closeDetails.online);
+        console.log('Attempt:', closeDetails.attempt);
+        console.log('Consecutive Failures:', closeDetails.consecutiveFailures + '/' + this.maxConsecutiveFailures);
+
+        // Provide troubleshooting hints based on close code
+        if (event.code === 1006) {
+            console.warn('💡 Abnormal closure - connection never established or lost unexpectedly');
+            console.warn('   Common causes:');
+            console.warn('   • Server not running or unreachable');
+            console.warn('   • Firewall blocking port 8000');
+            console.warn('   • Network connectivity issues');
+            console.warn('   • DNS resolution failed for hostname');
+        } else if (event.code === 1011) {
+            console.warn('💡 Server error - check backend logs for details');
+        } else if (!closeDetails.online) {
+            console.warn('💡 Device appears offline - check network connection');
+        }
+
+        console.groupEnd();
+
         this.connected = false;
         this.updateStatus('Disconnected', 'disconnected');
 
@@ -342,6 +711,26 @@ class ClaudeTerminal {
             clearTimeout(this.reconnectTimer);
         }
 
+        // Increment failed attempts counters
+        this.reconnectAttempts++;
+        this.consecutiveFailures++;
+
+        // Circuit breaker: Stop after too many consecutive failures
+        if (this.consecutiveFailures >= this.maxConsecutiveFailures) {
+            console.error(`[CIRCUIT BREAKER] Tripped after ${this.consecutiveFailures} consecutive failures`);
+            this.circuitBreakerTripped = true;
+            this.showConnectionFailed();
+            return; // Stop reconnection loop
+        }
+
+        // AUTOMATIC SESSION RESET: After multiple failures, clear stale session and try fresh
+        if (this.reconnectAttempts >= this.maxReconnectBeforeReset && this.sessionId) {
+            console.warn(`[WS] ${this.reconnectAttempts} failed reconnection attempts - clearing stale session`);
+            this.clearSessionFromStorage();
+            this.sessionId = null;
+            this.showToast('Retrying with fresh session...', 3000);
+        }
+
         // Calculate delay with jitter
         const jitter = 1 + (Math.random() * 2 - 1) * this.reconnectJitter;
         const delay = Math.min(
@@ -349,7 +738,7 @@ class ClaudeTerminal {
             this.reconnectMaxDelay
         );
 
-        console.log(`[WS] Reconnecting in ${Math.round(delay)}ms...`);
+        console.log(`[WS] Reconnecting in ${Math.round(delay)}ms... (attempt ${this.reconnectAttempts}, failures: ${this.consecutiveFailures}/${this.maxConsecutiveFailures})`);
         this.updateStatus(`Reconnecting in ${Math.round(delay / 1000)}s...`, 'reconnecting');
 
         this.reconnectTimer = setTimeout(() => {
@@ -524,6 +913,228 @@ class ClaudeTerminal {
         setTimeout(() => {
             toast.classList.add('hidden');
         }, duration);
+    }
+
+    showReconnectingToast() {
+        // Show brief "Reconnecting..." toast instead of full-screen overlay
+        this.showToast('Reconnecting to session...', 2000);
+    }
+
+    showLaunchingScreen(isReconnect = false) {
+        const overlay = document.getElementById('tap-to-connect');
+        const titleEl = document.getElementById('tap-title');
+        const messageEl = document.getElementById('tap-message');
+        const hintEl = document.getElementById('tap-hint');
+
+        if (!overlay) {
+            console.warn('[LAUNCH] Tap overlay element not found');
+            // Fallback to auto-connect if overlay missing
+            this.connect();
+            return;
+        }
+
+        // Update text based on mode
+        if (isReconnect) {
+            // Reconnection mode: Show "Launching..." and auto-connect
+            if (titleEl) titleEl.textContent = 'Launching...';
+            if (messageEl) messageEl.textContent = 'Restoring your session...';
+            if (hintEl) hintEl.style.display = 'none'; // Hide hint for reconnections
+            console.log('[LAUNCH] Showing reconnection screen - auto-connecting in 2s');
+        } else {
+            // First-time mode: Show "claude-on-the-go" and wait for tap
+            if (titleEl) titleEl.textContent = 'claude-on-the-go';
+            if (messageEl) messageEl.textContent = 'Tap anywhere to connect';
+            if (hintEl) {
+                hintEl.textContent = 'iOS requires user interaction for WebSocket connections';
+                hintEl.style.display = '';
+            }
+            console.log('[LAUNCH] Showing first-time screen - waiting for tap');
+        }
+
+        // Show overlay
+        overlay.classList.remove('hidden');
+
+        // Handle tap/click to connect (works in both modes)
+        const handleTap = () => {
+            console.log('[LAUNCH] User tapped - initiating connection');
+
+            // Hide overlay with fade out
+            overlay.classList.add('hidden');
+
+            // Mark that user has connected before (for future visits)
+            try {
+                localStorage.setItem('claude_has_connected', 'true');
+                console.log('[LAUNCH] Stored connection permission in localStorage');
+            } catch (e) {
+                console.warn('[LAUNCH] Failed to store permission:', e);
+            }
+
+            // Clear auto-connect timer if exists
+            if (this.launchTimer) {
+                clearTimeout(this.launchTimer);
+                this.launchTimer = null;
+            }
+
+            // Connect to WebSocket
+            this.connect();
+
+            // Remove event listener after first tap
+            overlay.removeEventListener('click', handleTap);
+        };
+
+        // Listen for tap/click
+        overlay.addEventListener('click', handleTap);
+
+        // Auto-connect after delay for reconnections
+        if (isReconnect) {
+            this.launchTimer = setTimeout(() => {
+                console.log('[LAUNCH] Auto-connecting after delay');
+                // Hide overlay
+                overlay.classList.add('hidden');
+                // Remove tap listener
+                overlay.removeEventListener('click', handleTap);
+                // Connect
+                this.connect();
+            }, 2000); // 2 second delay for nice animation viewing
+        }
+    }
+
+    showTapToConnect() {
+        // Use the new showLaunchingScreen method in first-time mode
+        this.showLaunchingScreen(false);
+    }
+
+    showConnectionFailed() {
+        console.log('[CIRCUIT BREAKER] Showing connection failed UI');
+        this.updateStatus('Connection Failed', 'error');
+
+        // Show connection failed overlay
+        const overlay = document.getElementById('connection-failed-overlay');
+        if (!overlay) {
+            console.error('[CIRCUIT BREAKER] Connection failed overlay not found in DOM');
+            // Fallback: show error in terminal
+            if (this.term) {
+                this.term.write('\r\n\x1b[31m[Connection Failed]\x1b[0m\r\n');
+                this.term.write('Too many connection failures. Please check your network and tap to retry.\r\n');
+            }
+            return;
+        }
+
+        // Populate diagnostics section with last error details
+        if (this.lastErrorDetails) {
+            const diagError = document.getElementById('diag-error');
+            const diagUrl = document.getElementById('diag-url');
+            const diagStatus = document.getElementById('diag-status');
+            const diagHints = document.getElementById('diag-hints');
+
+            if (diagError) {
+                if (this.lastErrorDetails.type === 'close') {
+                    diagError.textContent = `${this.lastErrorDetails.codeDescription} (${this.lastErrorDetails.code})`;
+                } else {
+                    diagError.textContent = 'Connection error (details unavailable)';
+                }
+            }
+
+            if (diagUrl) {
+                diagUrl.textContent = this.lastErrorDetails.url;
+            }
+
+            if (diagStatus) {
+                const online = this.lastErrorDetails.online ? '✓ Online' : '✗ Offline';
+                const readyState = this.lastErrorDetails.readyStateText || 'Unknown';
+                diagStatus.textContent = `${online} • ${readyState}`;
+            }
+
+            if (diagHints) {
+                const hints = [];
+
+                if (!this.lastErrorDetails.online) {
+                    hints.push('<strong>Device is offline</strong><ul><li>Check WiFi or mobile data connection</li></ul>');
+                } else if (this.lastErrorDetails.code === 1006 || this.lastErrorDetails.readyState === 0) {
+                    hints.push('<strong>Server unreachable</strong><ul>' +
+                        '<li>Check server is running on your Mac</li>' +
+                        '<li>Ensure both devices are on same WiFi</li>' +
+                        '<li>Check firewall allows port 8000</li>' +
+                        '<li>Try using IP address instead of hostname</li>' +
+                        '</ul>');
+                } else if (this.lastErrorDetails.code === 1011) {
+                    hints.push('<strong>Server error</strong><ul>' +
+                        '<li>Check backend logs for errors</li>' +
+                        '<li>Server may need restart</li>' +
+                        '</ul>');
+                }
+
+                diagHints.innerHTML = hints.join('') || 'Connection failed after multiple attempts';
+            }
+        }
+
+        overlay.classList.remove('hidden');
+        console.log('[CIRCUIT BREAKER] Connection failed overlay displayed');
+        this.logDiagnostics(); // Log full diagnostics to console
+    }
+
+    async copyDiagnostics() {
+        const diag = this.getDiagnostics();
+        const diagnosticsText = `Claude-onTheGo Diagnostics Report
+Generated: ${diag.timestamp}
+
+Connection Details:
+- URL: ${diag.url}
+- State: ${diag.readyStateText} (${diag.readyState})
+- Network Online: ${diag.online}
+- Attempts: ${diag.connectionStatus.reconnectAttempts}
+- Consecutive Failures: ${diag.connectionStatus.consecutiveFailures}
+- Circuit Breaker: ${diag.connectionStatus.circuitBreakerTripped ? 'TRIPPED' : 'OK'}
+
+Last Error:
+${diag.lastError ? JSON.stringify(diag.lastError, null, 2) : 'No error recorded'}
+
+Recent Errors:
+${diag.recentErrors.map((e, i) => `${i + 1}. [${e.timestamp}] ${e.type}: ${e.codeDescription || e.error?.message || 'Unknown'}`).join('\n')}
+
+Browser Info:
+- User Agent: ${diag.browser.userAgent}
+- Platform: ${diag.browser.platform}
+- Language: ${diag.browser.language}
+
+Session:
+- Has Session: ${diag.session.hasSession}
+- Session ID: ${diag.session.sessionId}
+`;
+
+        try {
+            await navigator.clipboard.writeText(diagnosticsText);
+            this.showToast('Diagnostics copied to clipboard!', 2000);
+            console.log('[DIAGNOSTICS] Copied to clipboard');
+        } catch (error) {
+            console.error('[DIAGNOSTICS] Failed to copy:', error);
+            // Fallback: show alert with text to copy manually
+            alert('Could not copy automatically. Please copy manually:\n\n' + diagnosticsText);
+        }
+    }
+
+    resetCircuitBreaker() {
+        console.log('[CIRCUIT BREAKER] Resetting circuit breaker - manual retry');
+
+        // Reset circuit breaker state
+        this.circuitBreakerTripped = false;
+        this.consecutiveFailures = 0;
+        this.reconnectAttempts = 0;
+        this.currentReconnectDelay = this.reconnectBaseDelay;
+
+        // Hide connection failed overlay
+        const overlay = document.getElementById('connection-failed-overlay');
+        if (overlay) {
+            overlay.classList.add('hidden');
+        }
+
+        // Clear stale session and try fresh connection
+        this.clearSessionFromStorage();
+        this.sessionId = null;
+
+        // Attempt reconnection
+        this.showToast('Retrying connection...', 2000);
+        this.connect();
     }
 
     showLoadingOverlay(message = 'Restoring session...') {

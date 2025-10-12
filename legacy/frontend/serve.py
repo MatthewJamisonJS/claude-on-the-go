@@ -4,9 +4,12 @@ Serves static files with security headers to prevent XSS attacks
 """
 
 import http.server
+import logging
 import socketserver
 import sys
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 
 class SecureHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
@@ -16,11 +19,12 @@ class SecureHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         """Add security headers before ending HTTP headers"""
         # Content Security Policy - only allow resources from specific sources
         # Allow cdn.jsdelivr.net for xterm.js library
+        # data: URIs allowed for fonts (embedded fonts in CSS) and images
         self.send_header(
             "Content-Security-Policy",
             "default-src 'self'; "
             "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
-            "style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
+            "style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline' data:; "
             "connect-src 'self' ws: wss:; "
             "img-src 'self' data:; "
             "font-src 'self' data: https://cdn.jsdelivr.net; "
@@ -65,19 +69,19 @@ def serve(port=8001):
     socketserver.TCPServer.allow_reuse_address = True
 
     with socketserver.TCPServer(("0.0.0.0", port), SecureHTTPRequestHandler) as httpd:
-        print(f"[FRONTEND] Serving on http://0.0.0.0:{port}")
-        print(f"[FRONTEND] Directory: {frontend_dir}")
-        print("[FRONTEND] Security headers enabled:")
-        print("  - Content Security Policy (CSP)")
-        print("  - X-Frame-Options")
-        print("  - X-Content-Type-Options")
-        print("  - X-XSS-Protection")
-        print("")
+        logger.info(f"[FRONTEND] Serving on http://0.0.0.0:{port}")
+        logger.info(f"[FRONTEND] Directory: {frontend_dir}")
+        logger.info("[FRONTEND] Security headers enabled:")
+        logger.info("  - Content Security Policy (CSP)")
+        logger.info("  - X-Frame-Options")
+        logger.info("  - X-Content-Type-Options")
+        logger.info("  - X-XSS-Protection")
+        logger.info("")
 
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:
-            print("\n[FRONTEND] Shutting down...")
+            logger.info("\n[FRONTEND] Shutting down...")
             httpd.shutdown()
 
 
