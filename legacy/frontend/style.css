@@ -2,6 +2,11 @@
  * Claude-onTheGo Frontend Styles - Mobile First
  */
 
+/* Global utility classes */
+.hidden {
+    display: none !important;
+}
+
 * {
     margin: 0;
     padding: 0;
