@@ -133,6 +133,104 @@ ssh matt@matts-macbook
 
 Enable in Tailscale admin console → DNS settings → MagicDNS.
 
+### Step 3.5: Configure claude-on-the-go for Remote Access (One-Time)
+
+**⚠️ Important:** Before you can use the browser UI remotely, configure claude-on-the-go to accept connections from Tailscale.
+
+**On your Mac (via SSH or locally):**
+
+1. **Edit the `.env` file:**
+   ```bash
+   cd claude-on-the-go
+   nano .env  # or vim, code, etc.
+   ```
+
+2. **Add these settings:**
+   ```bash
+   # Bind to all interfaces (including Tailscale)
+   HOST=0.0.0.0
+
+   # Allow your Tailscale IP (get it with: tailscale ip -4)
+   # Replace 100.101.102.103 with YOUR actual Tailscale IP
+   ALLOWED_ORIGINS=http://100.101.102.103:8001,http://localhost:8001
+
+   # Optional: Set ports if defaults conflict
+   BACKEND_PORT=8000
+   FRONTEND_PORT=8001
+   ```
+
+3. **Save and exit** (Ctrl+O, Enter, Ctrl+X in nano)
+
+**Quick setup (automated):**
+```bash
+cd claude-on-the-go
+echo "HOST=0.0.0.0" >> .env
+echo "ALLOWED_ORIGINS=http://$(tailscale ip -4):8001,http://localhost:8001" >> .env
+```
+
+**Security Note:** `HOST=0.0.0.0` allows connections from any interface. This is safe when using Tailscale because:
+- Tailscale provides end-to-end encryption (WireGuard)
+- Only devices on your Tailscale network can connect
+- SSH authentication provides additional security layer
+
+**Alternative (More Restrictive):** Bind only to Tailscale interface:
+```bash
+# Get your Tailscale IP
+tailscale ip -4
+# Example output: 100.101.102.103
+
+# In .env, use your specific Tailscale IP:
+HOST=100.101.102.103
+ALLOWED_ORIGINS=http://100.101.102.103:8001
+```
+
+### Step 4: Using Claude via Remote Access
+
+Now that you're connected via Tailscale and SSH, here's how to use Claude:
+
+**Option A: Direct Claude CLI (Simplest)**
+
+Once connected via SSH, just use Claude normally:
+
+```bash
+# You're now SSH'd into your Mac
+claude "explain this code"
+claude "help me refactor this function"
+claude "write a Python script to parse CSV files"
+```
+
+That's it! Claude runs directly on your Mac, output shows in your phone's terminal.
+
+**Option B: Start claude-on-the-go Server (Browser UI)**
+
+If you want to use the browser-based UI remotely:
+
+1. **Ensure you've completed Step 3.5 (Configuration)** - This is required!
+
+2. **Start the server on your Mac (via SSH):**
+   ```bash
+   cd claude-on-the-go
+   ./start.sh
+
+   # Verify it's listening on all interfaces:
+   # Look for "Uvicorn running on http://0.0.0.0:8000"
+   ```
+
+3. **Access from your phone's browser:**
+   - Keep Tailscale connected
+   - Open browser on your phone
+   - Visit: `http://100.101.102.103:8001` (use your Mac's Tailscale IP)
+   - Use Claude with full browser UI!
+
+**Which option should I use?**
+
+| Method | Best For | Pros | Cons |
+|--------|----------|------|------|
+| **Direct CLI** (Option A) | Quick commands, terminal lovers | Zero setup, instant | Terminal-only, no visual UI |
+| **Browser UI** (Option B) | Longer sessions, prefer visual interface | Full browser experience, easier copy/paste | Requires starting server first |
+
+**Pro tip:** You can use both! Start with Direct CLI for quick tasks, then launch the browser UI when you need a richer interface.
+
 ## Why SSH + Tailscale?
 
 ### The Problem with Remote WebSocket
@@ -297,6 +395,70 @@ Real-world testing on 3G network with 29% packet loss:
 | Survives laptop sleep | ❌ No | ✅ Yes |
 
 ## Troubleshooting
+
+### Browser UI Not Loading Remotely
+
+**Symptom:** Visiting `http://100.101.102.103:8001` in your phone's browser doesn't work
+
+**Fix:**
+
+1. **Check configuration (most common issue):**
+   ```bash
+   # On your Mac (via SSH)
+   cd claude-on-the-go
+   cat .env | grep -E "HOST|ALLOWED_ORIGINS"
+
+   # Should show:
+   # HOST=0.0.0.0
+   # ALLOWED_ORIGINS=http://100.101.102.103:8001,...
+
+   # If missing or wrong, fix it:
+   echo "HOST=0.0.0.0" >> .env
+   echo "ALLOWED_ORIGINS=http://$(tailscale ip -4):8001,http://localhost:8001" >> .env
+
+   # Then restart the server:
+   ./stop.sh && ./start.sh
+   ```
+
+2. **Verify claude-on-the-go is running on your Mac:**
+   ```bash
+   # Via SSH
+   cd claude-on-the-go
+   ./start.sh
+
+   # Check if it's actually running
+   ps aux | grep python | grep legacy
+   ```
+
+3. **Confirm you're using the correct Tailscale IP:**
+   ```bash
+   # On your Mac (via SSH)
+   tailscale ip -4
+   # Use THIS exact IP in your browser: http://[IP]:8001
+   ```
+
+4. **Check Tailscale connection on your phone:**
+   - Open Tailscale app on your phone
+   - Verify your Mac shows as "Connected" (green dot)
+   - If offline, tap your Mac name to reconnect
+
+5. **Firewall might be blocking:**
+   ```bash
+   # On your Mac (via SSH)
+   # Allow Python through firewall
+   sudo /usr/libexec/ApplicationFirewall/socketfilterfw --listapps | grep python
+
+   # If not listed, add it:
+   sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add $(which python3)
+   ```
+
+6. **Try localhost tunneling (advanced):**
+   ```bash
+   # On your phone's terminal
+   ssh -L 8001:localhost:8001 your-username@100.101.102.103
+
+   # Then visit http://localhost:8001 on your phone's browser
+   ```
 
 ### Tailscale daemon not starting (macOS)
 

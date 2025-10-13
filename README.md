@@ -97,6 +97,11 @@ Want to access your Mac's `claude` CLI when you're NOT on the same WiFi? See [Re
    # Then run automated setup
    ./scripts/tailscale-setup.sh
 
+   # Configure claude-on-the-go for remote access (required for browser UI)
+   cd claude-on-the-go
+   echo "HOST=0.0.0.0" >> .env
+   echo "ALLOWED_ORIGINS=http://$(tailscale ip -4):8001,http://localhost:8001" >> .env
+
    # Or manual setup (after installing Tailscale)
    sudo systemsetup -setremotelogin on
    sudo tailscale up
@@ -108,10 +113,17 @@ Want to access your Mac's `claude` CLI when you're NOT on the same WiFi? See [Re
    - Login with same account as Mac
    - Install a terminal app (Blink Shell recommended)
 
-3. **Connect:**
+3. **Use Claude:**
    ```bash
+   # Connect via SSH
    ssh your-mac-username@100.101.102.103
+
+   # Then use Claude directly (Option A - Simplest)
    claude "what's the weather in Tokyo?"
+
+   # OR start browser UI (Option B - Visual interface)
+   cd claude-on-the-go && ./start.sh
+   # Then visit http://100.101.102.103:8001 in your phone's browser
    ```
 
 **When to use what:**
