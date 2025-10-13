@@ -278,6 +278,55 @@ Real-world testing on 3G network with 29% packet loss:
 
 ## Troubleshooting
 
+### Tailscale daemon not starting (macOS)
+
+**Symptom:** Script says "Tailscale daemon is in error state" or `tailscale status` shows "not running"
+
+**Check daemon status:**
+```bash
+brew services list | grep tailscale
+# May show "error" or "none" instead of "started"
+```
+
+**Common fixes:**
+
+**Option 1: Restart via Homebrew services**
+```bash
+brew services restart tailscale
+sleep 3
+tailscale status
+```
+
+**Option 2: Reinstall Tailscale completely**
+```bash
+brew services stop tailscale
+brew uninstall tailscale
+brew install tailscale
+brew services start tailscale
+sleep 3
+sudo tailscale up
+```
+
+**Option 3: Check for port conflicts**
+```bash
+# Check if anything is blocking Tailscale's socket
+lsof /var/run/tailscaled.socket
+# If something else is using it, kill that process
+```
+
+**Option 4: Check Homebrew service logs**
+```bash
+tail -50 ~/Library/Logs/Homebrew/tailscale.log
+# Look for permission errors or missing dependencies
+```
+
+**Still not working?** Try the Tailscale GUI app:
+```bash
+# Download from: https://tailscale.com/download/mac
+# Install the .dmg, then run Tailscale.app
+# The GUI app is more reliable than brew services on some systems
+```
+
 ### "Connection refused" when SSHing
 
 **Check if SSH is enabled:**
