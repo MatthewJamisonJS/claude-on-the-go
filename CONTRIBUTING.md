@@ -301,7 +301,7 @@ See `docs/ADDING_TERMINALS.md` for detailed implementation guide.
 
 ## Community Guidelines
 
-Please read our [Code of Conduct](.github/CODE_OF_CONDUCT.md) before participating. We are committed to providing a welcoming and inclusive environment for all contributors.
+Please read our [Code of Conduct](CODE_OF_CONDUCT.md) before participating. We are committed to providing a welcoming and inclusive environment for all contributors.
 
 ### Expected Behavior
 
