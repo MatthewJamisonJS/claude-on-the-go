@@ -28,10 +28,14 @@ cd claude-on-the-go
 ### Remote Access (From Anywhere)
 
 ```bash
-# One-time setup (2 minutes)
+# Step 1: Download and install Tailscale
+# macOS: https://tailscale.com/download/mac
+# Linux: https://tailscale.com/download/linux
+
+# Step 2: Run setup script
 ./scripts/tailscale-setup.sh
 
-# From your phone's terminal app (Blink Shell, Termius, iSH)
+# Step 3: From your phone's terminal app (Blink Shell, Termius, iSH)
 ssh your-username@100.101.102.103
 claude "help me refactor this code"
 ```
@@ -40,7 +44,7 @@ Both methods work independently - pick what fits your situation.
 
 ## What's New in v1.3
 
-**Remote Access Option:** Connect from anywhere using SSH + Tailscale - no port forwarding or cloud services needed. Run `./scripts/tailscale-setup.sh` for automated setup with daemon verification and error recovery. Complements the existing WebSocket approach: use local WiFi (WebSocket) for fastest latency when home, SSH + Tailscale when away. **Comparison:** WebSocket = 5-15ms latency, browser-based, same WiFi only | SSH+Tailscale = 20-50ms latency, works anywhere, survives network roaming, zero maintenance.
+**Remote Access Option:** Connect from anywhere using SSH + Tailscale - no port forwarding or cloud services needed. Download Tailscale from the [official website](https://tailscale.com/download), then run `./scripts/tailscale-setup.sh` for automated configuration with daemon verification and error recovery. Complements the existing WebSocket approach: use local WiFi (WebSocket) for fastest latency when home, SSH + Tailscale when away. **Comparison:** WebSocket = 5-15ms latency, browser-based, same WiFi only | SSH+Tailscale = 20-50ms latency, works anywhere, survives network roaming, zero maintenance.
 
 ## Requirements
 
@@ -87,11 +91,13 @@ Want to access your Mac's `claude` CLI when you're NOT on the same WiFi? See [Re
 
 1. **On your Mac (one-time setup):**
    ```bash
-   # Automated setup
+   # First, download and install Tailscale
+   # Visit: https://tailscale.com/download/mac
+
+   # Then run automated setup
    ./scripts/tailscale-setup.sh
 
-   # Or manual setup
-   brew install tailscale
+   # Or manual setup (after installing Tailscale)
    sudo systemsetup -setremotelogin on
    sudo tailscale up
    tailscale ip -4  # Note this IP

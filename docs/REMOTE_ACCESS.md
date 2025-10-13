@@ -20,7 +20,18 @@ This guide explains:
 
 ### Step 1: Mac Setup (One-Time)
 
-**Automated (Recommended):**
+**Part A: Install Tailscale**
+
+📥 **Download and install Tailscale from the official website:**
+
+- **macOS**: https://tailscale.com/download/mac
+- **Linux**: https://tailscale.com/download/linux
+
+**Why not use `brew install`?** Tailscale's GUI app provides more reliable daemon management and is the officially recommended installation method.
+
+**Part B: Configure Remote Access (Automated)**
+
+After installing Tailscale, run the setup script:
 
 ```bash
 cd claude-on-the-go
@@ -28,7 +39,7 @@ cd claude-on-the-go
 ```
 
 The script will:
-- Install Tailscale via Homebrew (if needed)
+- Verify Tailscale is installed
 - Start Tailscale daemon (with verification)
 - Enable SSH (Remote Login)
 - Connect to Tailscale network (authentication in browser)
@@ -39,24 +50,23 @@ The script will:
 - You'll be prompted for your Mac password (for SSH enable)
 - Takes ~2 minutes total
 
-**Manual:**
+**Part C: Manual Configuration (Alternative)**
+
+If you prefer manual setup after installing Tailscale:
 
 ```bash
-# 1. Install Tailscale
-brew install tailscale
-
-# 2. Start Tailscale daemon
-brew services start tailscale
-sleep 3  # Wait for daemon to start
-
-# 3. Enable SSH
+# 1. Enable SSH
 sudo systemsetup -setremotelogin on
 
-# 4. Connect to Tailscale network
+# 2. Start Tailscale (open the app or use CLI)
+# macOS: Open Tailscale.app from Applications
+# Or via CLI: sudo tailscale up
+
+# 3. Connect to Tailscale network
 sudo tailscale up
 # Login when browser opens (use Google/GitHub/Microsoft account)
 
-# 5. Get your Tailscale IP
+# 4. Get your Tailscale IP
 tailscale ip -4
 # Example output: 100.101.102.103
 ```
@@ -338,12 +348,16 @@ tail -50 ~/Library/Logs/Homebrew/tailscale.log
 # Look for permission errors or missing dependencies
 ```
 
-**Still not working?** Try the Tailscale GUI app:
-```bash
-# Download from: https://tailscale.com/download/mac
-# Install the .dmg, then run Tailscale.app
-# The GUI app is more reliable than brew services on some systems
-```
+**Still not working?**
+
+1. **Reinstall Tailscale from official website:**
+   - Download from: https://tailscale.com/download/mac
+   - Install the .pkg file, then open Tailscale.app
+   - The GUI app provides the most reliable daemon management
+
+2. **Check official troubleshooting guide:**
+   - Tailscale KB: https://tailscale.com/kb/1023/troubleshooting
+   - Covers daemon issues, connectivity problems, and more
 
 ### "Connection refused" when SSHing
 
@@ -584,6 +598,9 @@ Understanding what you're trusting:
 ## Resources
 
 - [Tailscale Documentation](https://tailscale.com/kb/)
+- [Tailscale Troubleshooting Guide](https://tailscale.com/kb/1023/troubleshooting)
+- [Tailscale Download (macOS)](https://tailscale.com/download/mac)
+- [Tailscale Download (Linux)](https://tailscale.com/download/linux)
 - [SSH Hardening Guide](https://stribika.github.io/2015/01/04/secure-secure-shell.html)
 - [Mosh Official Site](https://mosh.org/)
 - [WireGuard Whitepaper](https://www.wireguard.com/papers/wireguard.pdf)

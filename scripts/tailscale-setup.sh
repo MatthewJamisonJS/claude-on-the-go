@@ -48,10 +48,15 @@ fi
 
 print_header "claude-on-the-go Remote Access Setup"
 
-echo "This script will set up remote access to your Mac/Linux machine using SSH + Tailscale."
+echo "This script will configure remote access to your Mac/Linux machine using SSH + Tailscale."
 echo ""
-echo "What it does:"
-echo "  1. Install Tailscale (if not already installed)"
+echo "${YELLOW}Prerequisites:${NC}"
+echo "  📥 Tailscale must be installed first!"
+echo "     macOS: https://tailscale.com/download/mac"
+echo "     Linux: https://tailscale.com/download/linux"
+echo ""
+echo "What this script does:"
+echo "  1. Verify Tailscale is installed"
 echo "  2. Enable SSH server"
 echo "  3. Start Tailscale daemon (with verification)"
 echo "  4. Connect to Tailscale network (authentication required)"
@@ -68,28 +73,34 @@ if [[ ! $REPLY =~ ^[Yy]$ ]]; then
     exit 0
 fi
 
-# Step 1: Check and install Tailscale
-print_header "Step 1: Installing Tailscale"
+# Step 1: Verify Tailscale is installed
+print_header "Step 1: Verifying Tailscale Installation"
 
 if command -v tailscale &> /dev/null; then
-    print_success "Tailscale is already installed"
+    print_success "Tailscale is installed"
     TAILSCALE_VERSION=$(tailscale version | head -n 1)
     print_info "Version: $TAILSCALE_VERSION"
 else
-    print_info "Installing Tailscale..."
+    print_error "Tailscale is not installed"
+    echo ""
+    print_info "📥 Please download and install Tailscale from the official website:"
+    echo ""
 
     if [[ "$OS" == "macos" ]]; then
-        if ! command -v brew &> /dev/null; then
-            print_error "Homebrew is required but not installed."
-            print_info "Install Homebrew first: https://brew.sh"
-            exit 1
-        fi
-        brew install tailscale
+        echo "  ${BLUE}https://tailscale.com/download/mac${NC}"
+        echo ""
+        print_info "Download the .pkg file, install it, then re-run this script."
     elif [[ "$OS" == "linux" ]]; then
-        curl -fsSL https://tailscale.com/install.sh | sh
+        echo "  ${BLUE}https://tailscale.com/download/linux${NC}"
+        echo ""
+        print_info "Follow the installation instructions for your distribution, then re-run this script."
     fi
 
-    print_success "Tailscale installed successfully"
+    echo ""
+    print_info "${YELLOW}Why not use brew/apt?${NC} Tailscale's official installers provide"
+    print_info "the most reliable daemon management and are the recommended method."
+    echo ""
+    exit 1
 fi
 
 # Step 2: Enable SSH
