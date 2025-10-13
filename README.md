@@ -13,6 +13,9 @@ Use Claude on your iPhone, Android, or any device with a browser - while your Ma
 - [Quick Start](#quick-start)
   - [Local WiFi (Same Network)](#local-wifi-same-network)
   - [Remote Access (Anywhere)](#remote-access-anywhere)
+- [SSH + Terminal Access](#ssh--terminal-access)
+  - [Why SSH?](#why-ssh)
+  - [Connection Options](#connection-options)
 - [What's New in v1.3](#whats-new-in-v13)
 - [Requirements](#requirements)
 - [Features](#features)
@@ -37,30 +40,237 @@ cd claude-on-the-go
 
 ### Remote Access (Anywhere)
 
-```bash
-# Step 1: Download and install Tailscale
-# macOS: https://tailscale.com/download/mac
-# Linux: https://tailscale.com/download/linux
+**Two approaches:** Access via browser UI or direct SSH terminal
 
-# Step 2: Run setup script (includes automated .env configuration)
+**Option 1: Browser UI (WebSocket)**
+- Use VPN (Tailscale, ZeroTier, etc.) or port forwarding
+- See [Remote Access Setup](docs/REMOTE_ACCESS.md) for detailed VPN configuration
+- Run `./start.sh` on Mac, access from phone browser
+
+**Option 2: SSH Terminal (Recommended for CLI users)**
+- Direct access to Claude CLI, no server needed
+- Connect via SSH, run `claude` commands directly
+- See [SSH + Terminal Access](#ssh--terminal-access) below for setup options
+
+**Quick example using Tailscale + SSH:**
+```bash
+# One-time: Install VPN and enable SSH on Mac
 ./scripts/tailscale-setup.sh
 
-# Step 3: From your phone's terminal app (Blink Shell, Termius, iSH)
-ssh your-username@100.101.102.103
+# From phone terminal (Termius, Blink Shell, iSH)
+ssh your-username@your-tailscale-ip
 claude "help me refactor this code"
 ```
 
-📖 **Detailed guide:** [Remote Access Setup](docs/REMOTE_ACCESS.md)
+📖 **Comprehensive guides:** [Remote Access Setup](docs/REMOTE_ACCESS.md) | [SSH Authentication](docs/TAILSCALE_SSH_CLAUDE.md)
+
+## SSH + Terminal Access
+
+### Why SSH?
+
+SSH gives you **direct access** to Claude CLI on your Mac - no WebSocket server, no browser, just the real `claude` command.
+
+**Benefits:**
+- ✅ **Fastest workflow:** `ssh → claude "your prompt"` (2 commands, done)
+- ✅ **Works anywhere:** Same WiFi, cellular, coffee shop, airport
+- ✅ **Native experience:** Real terminal, not browser emulation
+- ✅ **Zero overhead:** No server to start, no port conflicts
+- ✅ **Better for CLI users:** Full terminal features (tmux, vim, etc.)
+
+**When to use:**
+- Quick commands and interactions
+- You're comfortable with terminal apps
+- Want the absolute fastest access
+- Remote access without starting a server
+
+**When to use Browser UI instead:**
+- Prefer visual interface over terminal
+- Need rich formatting/styling
+- Want to use from desktop browser
+- Demo/presentation purposes
+
+### Connection Options
+
+Choose the method that fits your use case:
+
+#### Option A: Local Network SSH (Simplest)
+
+Connect directly via WiFi when you're home.
+
+**Requirements:**
+- Mac and phone on same WiFi network
+- SSH enabled on Mac: `sudo systemsetup -setremotelogin on`
+- Terminal app on phone (Termius, Blink Shell, iSH)
+
+**Steps:**
+```bash
+# 1. Find your Mac's IP (on Mac)
+ifconfig | grep "inet " | grep -v 127.0.0.1
+# Example output: inet 192.168.1.100
+
+# 2. Connect from phone terminal
+ssh your-username@192.168.1.100
+
+# 3. Use Claude
+claude "help me debug this Python code"
+```
+
+**Pros:** Zero setup, instant, no external services
+**Cons:** Same WiFi only, IP changes on network switch
+
+---
+
+#### Option B: VPN (Recommended for Remote Access)
+
+Create a private network that works anywhere with internet.
+
+**VPN Options:**
+
+| Solution | Setup Time | Cost | Best For |
+|----------|------------|------|----------|
+| **Tailscale** | 5 min | Free | Beginners, easiest setup |
+| **ZeroTier** | 10 min | Free | Alternative to Tailscale |
+| **WireGuard** | 30+ min | Free | DIY, full control |
+| **Headscale** | 60+ min | Free | Self-hosted Tailscale |
+
+**Example: Using Tailscale**
+
+**One-time setup:**
+```bash
+# On Mac: Install and configure
+./scripts/tailscale-setup.sh  # Automated script
+# OR manual: https://tailscale.com/download/mac
+
+# On phone: Install Tailscale app from App Store/Play Store
+# Log in with same account as Mac
+```
+
+**Daily use:**
+```bash
+# From phone terminal (Termius, Blink Shell, etc.)
+ssh your-username@100.101.102.103  # Your Mac's VPN IP
+claude "write a function to parse JSON"
+```
+
+**Pros:** Works anywhere, survives network changes, encrypted
+**Cons:** Requires VPN app, slight latency increase (20-50ms)
+
+**Other VPN solutions work similarly:**
+- ZeroTier: Create network at https://my.zerotier.com
+- WireGuard: Configure peers manually
+- Headscale: Self-hosted Tailscale coordinator
+
+📖 **Detailed VPN setup:** [Remote Access Guide](docs/REMOTE_ACCESS.md)
+📖 **SSH authentication:** [Tailscale SSH Claude](docs/TAILSCALE_SSH_CLAUDE.md)
+
+---
+
+#### Option C: Port Forwarding (Advanced Users)
+
+Expose SSH through your router to the internet.
+
+**Requirements:**
+- Router admin access
+- Static/dynamic DNS (DuckDNS, No-IP, afraid.org)
+- Understanding of security implications
+
+**Steps:**
+1. Configure router port forwarding: External 22 → Mac internal IP port 22
+2. Set up dynamic DNS (if no static IP)
+3. Harden SSH security (`/etc/ssh/sshd_config`)
+4. Connect from anywhere: `ssh user@your-domain.duckdns.org`
+
+**Security considerations:**
+- ⚠️ Exposed to internet (SSH attacks common)
+- ✅ Use SSH keys only, disable password auth
+- ✅ Change default SSH port (22 → 2222)
+- ✅ Use fail2ban to block brute force attempts
+- ✅ Consider Cloudflare Tunnel as alternative
+
+**Pros:** No third-party VPN service, full control
+**Cons:** Security responsibility, complex setup, port conflicts
+
+**Alternative: Temporary tunnels**
+```bash
+# ngrok (quick testing, not for production)
+brew install ngrok
+ngrok tcp 22
+# Gives you: tcp://0.tcp.ngrok.io:12345
+
+# Cloudflare Tunnel (better for long-term)
+brew install cloudflared
+cloudflared tunnel create claude-ssh
+```
+
+---
+
+### Comparison Table
+
+| Method | Setup Time | Works Remote | Latency | Security | Best For |
+|--------|------------|--------------|---------|----------|----------|
+| **Local SSH** | 30 sec | ❌ WiFi only | 5-10ms | Excellent | At home |
+| **VPN (Tailscale)** | 5 min | ✅ Anywhere | 20-50ms | Excellent | Most users |
+| **Port Forward** | 30+ min | ✅ Anywhere | 10-30ms | DIY | Power users |
+| **Tunnel (ngrok)** | 2 min | ✅ Anywhere | 50-100ms | Good | Testing only |
+
+### Terminal Apps
+
+**iOS:**
+- [**Termius**](https://termius.com/) - Free tier, beautiful UI, SSH key management
+- [**Blink Shell**](https://blink.sh/) - $20/year, mosh support, best for developers
+- [**iSH**](https://ish.app/) - Free, full Linux environment, Alpine-based
+
+**Android:**
+- [**Termux**](https://termux.com/) - Free, powerful Linux terminal, package manager
+- [**JuiceSSH**](https://juicessh.com/) - Free, SSH-focused, port forwarding
+- [**Termius**](https://termius.com/) - Cross-platform, sync across devices
+
+### Quick Tips
+
+**Skip password entry (SSH keys):**
+```bash
+# On phone terminal
+ssh-keygen -t ed25519
+ssh-copy-id user@your-mac-ip
+# Now SSH works without password
+```
+
+**Use hostname instead of IP (mDNS):**
+```bash
+# Instead of: ssh user@192.168.1.100
+ssh your-username@your-macbook.local
+# Example: ssh john@Johns-MacBook-Pro.local
+# Works on local networks automatically
+```
+
+**Keep connection alive:**
+```bash
+# Add to ~/.ssh/config on phone
+Host *
+  ServerAliveInterval 60
+  ServerAliveCountMax 10
+```
+
+**For unstable connections (trains, planes):**
+```bash
+# Use mosh instead of SSH
+brew install mosh  # On Mac
+mosh user@your-ip  # From phone (Blink Shell includes mosh)
+# Survives network changes, instant local echo
+```
 
 ## What's New in v1.3
 
-**Remote Access Option:** Connect from anywhere using SSH + Tailscale - no port forwarding or cloud services needed. Download Tailscale from the [official website](https://tailscale.com/download), then run `./scripts/tailscale-setup.sh` for automated configuration.
+**SSH + Terminal Access:** Direct CLI access to Claude Code via SSH - no WebSocket server needed. Choose from multiple connection methods:
+- Local SSH (same WiFi, instant)
+- VPN solutions (Tailscale, ZeroTier, WireGuard)
+- Port forwarding (advanced users)
 
-**Comparison:**
-- **WebSocket** (local): 5-15ms latency, browser-based, same WiFi only
-- **SSH + Tailscale** (remote): 20-50ms latency, works anywhere, survives network roaming
+**Access Methods Comparison:**
+- **Browser UI** (local): 5-15ms latency, visual interface, same WiFi only
+- **SSH Terminal** (remote): 20-50ms latency, works anywhere, CLI-first workflow
 
-Use local WiFi (WebSocket) when you're home for fastest latency. Use SSH + Tailscale when you're away for anywhere-access.
+Use browser UI for visual experience at home. Use SSH + terminal for CLI workflow anywhere. Both methods are fully supported.
 
 ## Requirements
 
@@ -80,7 +290,7 @@ Use local WiFi (WebSocket) when you're home for fastest latency. Use SSH + Tails
 - ✅ **Clipboard Sync**: Bidirectional sync between Mac and phone
 - ✅ **Terminal Themes**: Auto-detects Ghostty, iTerm2, Alacritty, Kitty, Terminal.app
 - ✅ **Mobile Optimized**: iOS safe areas, responsive sizing, keyboard-aware
-- ✅ **Remote Access**: SSH + Tailscale for anywhere connectivity
+- ✅ **Remote Access**: SSH + VPN (multiple options) or port forwarding for anywhere connectivity
 - ✅ **Production Ready**: 60-min stability testing, memory leak detection
 
 📖 **Detailed features:** [FEATURES.md](FEATURES.md)
@@ -91,10 +301,10 @@ Edit `.env` to customize (all optional):
 
 ```bash
 # Network (for remote browser UI access)
-HOST=100.101.102.103            # Your Tailscale IP (secure) or localhost (local only)
+HOST=100.101.102.103            # Your VPN IP (secure) or localhost (local only)
 BACKEND_PORT=8000               # Backend WebSocket port
 FRONTEND_PORT=8001              # Frontend HTTP port
-ALLOWED_ORIGINS=http://100.101.102.103:8001,http://localhost:8001  # Tailscale + local
+ALLOWED_ORIGINS=http://100.101.102.103:8001,http://localhost:8001  # VPN + local
 
 # Security
 ENABLE_AUTH=false               # Require token authentication
@@ -124,14 +334,14 @@ LOG_REDACTION=true              # Redact IPs/tokens from logs
 # Check configuration
 cat .env | grep -E "HOST|ALLOWED_ORIGINS"
 
-# Should show (with your actual Tailscale IP):
+# Should show (with your actual VPN IP):
 # HOST=100.101.102.103
 # ALLOWED_ORIGINS=http://100.101.102.103:8001,...
 
-# If missing, add them:
-TAILSCALE_IP=$(tailscale ip -4)
-echo "HOST=$TAILSCALE_IP" >> .env
-echo "ALLOWED_ORIGINS=http://$TAILSCALE_IP:8001,http://localhost:8001" >> .env
+# If missing, add them (example using Tailscale):
+VPN_IP=$(tailscale ip -4)  # Or get from your VPN solution
+echo "HOST=$VPN_IP" >> .env
+echo "ALLOWED_ORIGINS=http://$VPN_IP:8001,http://localhost:8001" >> .env
 ./stop.sh && ./start.sh
 ```
 
@@ -139,7 +349,9 @@ echo "ALLOWED_ORIGINS=http://$TAILSCALE_IP:8001,http://localhost:8001" >> .env
 
 ## Documentation
 
-- **[Remote Access Guide](docs/REMOTE_ACCESS.md)** - SSH + Tailscale setup and usage
+- **[SSH + Terminal Access](#ssh--terminal-access)** - Direct CLI access guide (this page)
+- **[Remote Access Guide](docs/REMOTE_ACCESS.md)** - VPN setup and browser UI configuration
+- **[SSH Authentication](docs/TAILSCALE_SSH_CLAUDE.md)** - Claude auth over SSH/Tailscale
 - **[Features](FEATURES.md)** - Comprehensive feature documentation
 - **[Security Policy](docs/SECURITY.md)** - Security best practices
 - **[Architecture](ARCHITECTURE.md)** - Technical architecture details

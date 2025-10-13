@@ -127,8 +127,8 @@ Tailscale provides automatic hostname resolution:
 # Instead of remembering 100.101.102.103
 ssh your-mac-username@your-mac-name
 
-# Example
-ssh matt@matts-macbook
+# Example (replace with your actual username and hostname)
+ssh john@johns-macbook
 ```
 
 Enable in Tailscale admin console → DNS settings → MagicDNS.
