@@ -325,6 +325,86 @@ EOF
 print_success "Connection details saved to: $CONFIG_FILE"
 echo ""
 
+# Step 5: Configure claude-on-the-go (Optional)
+print_header "Step 5: Configure claude-on-the-go for Browser UI (Optional)"
+
+echo "Would you like to configure claude-on-the-go for remote browser access?"
+echo ""
+echo "${BLUE}What this does:${NC}"
+echo "  • Binds to your Tailscale IP (secure)"
+echo "  • Allows browser connections from your Tailscale network"
+echo "  • Updates .env automatically"
+echo ""
+read -p "Configure now? (y/n) " -n 1 -r
+echo
+
+if [[ $REPLY =~ ^[Yy]$ ]]; then
+    # Check if claude-on-the-go directory exists
+    COTG_DIR="$HOME/claude-on-the-go"
+
+    if [ ! -d "$COTG_DIR" ]; then
+        # Try current directory
+        if [ -f "./install.sh" ] && [ -f "./start.sh" ]; then
+            COTG_DIR="$(pwd)"
+        else
+            print_warning "claude-on-the-go directory not found"
+            print_info "Expected location: $HOME/claude-on-the-go"
+            print_info "Skipping configuration. You can configure manually later:"
+            echo ""
+            echo "  ${BLUE}cd claude-on-the-go${NC}"
+            echo "  ${BLUE}echo \"HOST=$TAILSCALE_IP\" >> .env${NC}"
+            echo "  ${BLUE}echo \"ALLOWED_ORIGINS=http://$TAILSCALE_IP:8001,http://localhost:8001\" >> .env${NC}"
+            echo ""
+        fi
+    fi
+
+    if [ -d "$COTG_DIR" ]; then
+        print_info "Configuring claude-on-the-go at: $COTG_DIR"
+
+        ENV_FILE="$COTG_DIR/.env"
+
+        # Create .env if it doesn't exist
+        if [ ! -f "$ENV_FILE" ]; then
+            touch "$ENV_FILE"
+            print_success "Created .env file"
+        fi
+
+        # Backup existing .env
+        cp "$ENV_FILE" "$ENV_FILE.backup.$(date +%s)" 2>/dev/null || true
+
+        # Remove old HOST and ALLOWED_ORIGINS if they exist
+        if [[ "$OS" == "macos" ]]; then
+            sed -i '' '/^HOST=/d' "$ENV_FILE"
+            sed -i '' '/^ALLOWED_ORIGINS=/d' "$ENV_FILE"
+        else
+            sed -i '/^HOST=/d' "$ENV_FILE"
+            sed -i '/^ALLOWED_ORIGINS=/d' "$ENV_FILE"
+        fi
+
+        # Add new configuration
+        echo "" >> "$ENV_FILE"
+        echo "# Remote Access Configuration (added by tailscale-setup.sh)" >> "$ENV_FILE"
+        echo "# Generated: $(date)" >> "$ENV_FILE"
+        echo "HOST=$TAILSCALE_IP" >> "$ENV_FILE"
+        echo "ALLOWED_ORIGINS=http://$TAILSCALE_IP:8001,http://localhost:8001" >> "$ENV_FILE"
+
+        print_success "Configuration updated!"
+        echo ""
+        echo "  ${GREEN}HOST=$TAILSCALE_IP${NC}"
+        echo "  ${GREEN}ALLOWED_ORIGINS=http://$TAILSCALE_IP:8001,http://localhost:8001${NC}"
+        echo ""
+        print_info "${YELLOW}Security:${NC} Binding to Tailscale IP (not 0.0.0.0) is more secure"
+        print_info "Start claude-on-the-go: ${BLUE}cd $COTG_DIR && ./start.sh${NC}"
+    fi
+else
+    print_info "Skipping configuration."
+    echo ""
+    echo "To configure manually later, add to $HOME/claude-on-the-go/.env:"
+    echo "  ${BLUE}HOST=$TAILSCALE_IP${NC}"
+    echo "  ${BLUE}ALLOWED_ORIGINS=http://$TAILSCALE_IP:8001,http://localhost:8001${NC}"
+    echo ""
+fi
+
 # Offer to test connection
 echo ""
 read -p "Would you like to test the SSH connection now? (y/n) " -n 1 -r

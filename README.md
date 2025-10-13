@@ -42,15 +42,10 @@ cd claude-on-the-go
 # macOS: https://tailscale.com/download/mac
 # Linux: https://tailscale.com/download/linux
 
-# Step 2: Run setup script
+# Step 2: Run setup script (includes automated .env configuration)
 ./scripts/tailscale-setup.sh
 
-# Step 3: Configure for remote browser UI (optional)
-cd claude-on-the-go
-echo "HOST=0.0.0.0" >> .env
-echo "ALLOWED_ORIGINS=http://$(tailscale ip -4):8001,http://localhost:8001" >> .env
-
-# Step 4: From your phone's terminal app (Blink Shell, Termius, iSH)
+# Step 3: From your phone's terminal app (Blink Shell, Termius, iSH)
 ssh your-username@100.101.102.103
 claude "help me refactor this code"
 ```
@@ -96,10 +91,10 @@ Edit `.env` to customize (all optional):
 
 ```bash
 # Network (for remote browser UI access)
-HOST=0.0.0.0                    # Bind to all interfaces (local=localhost)
+HOST=100.101.102.103            # Your Tailscale IP (secure) or localhost (local only)
 BACKEND_PORT=8000               # Backend WebSocket port
 FRONTEND_PORT=8001              # Frontend HTTP port
-ALLOWED_ORIGINS=http://100.101.102.103:8001  # Tailscale IP for remote access
+ALLOWED_ORIGINS=http://100.101.102.103:8001,http://localhost:8001  # Tailscale + local
 
 # Security
 ENABLE_AUTH=false               # Require token authentication
@@ -129,13 +124,14 @@ LOG_REDACTION=true              # Redact IPs/tokens from logs
 # Check configuration
 cat .env | grep -E "HOST|ALLOWED_ORIGINS"
 
-# Should show:
-# HOST=0.0.0.0
+# Should show (with your actual Tailscale IP):
+# HOST=100.101.102.103
 # ALLOWED_ORIGINS=http://100.101.102.103:8001,...
 
 # If missing, add them:
-echo "HOST=0.0.0.0" >> .env
-echo "ALLOWED_ORIGINS=http://$(tailscale ip -4):8001,http://localhost:8001" >> .env
+TAILSCALE_IP=$(tailscale ip -4)
+echo "HOST=$TAILSCALE_IP" >> .env
+echo "ALLOWED_ORIGINS=http://$TAILSCALE_IP:8001,http://localhost:8001" >> .env
 ./stop.sh && ./start.sh
 ```
 

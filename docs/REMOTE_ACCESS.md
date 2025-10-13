@@ -137,21 +137,32 @@ Enable in Tailscale admin console → DNS settings → MagicDNS.
 
 **⚠️ Important:** Before you can use the browser UI remotely, configure claude-on-the-go to accept connections from Tailscale.
 
+**Automated Setup (Recommended):**
+
+The `tailscale-setup.sh` script (Step 1) includes an optional Step 5 that automatically configures your `.env` file with secure settings. If you used the script and answered "yes" to configuration, you're all set!
+
+**Manual Setup:**
+
 **On your Mac (via SSH or locally):**
 
-1. **Edit the `.env` file:**
+1. **Get your Tailscale IP:**
+   ```bash
+   tailscale ip -4
+   # Example output: 100.101.102.103
+   ```
+
+2. **Edit the `.env` file:**
    ```bash
    cd claude-on-the-go
    nano .env  # or vim, code, etc.
    ```
 
-2. **Add these settings:**
+3. **Add these settings (use YOUR Tailscale IP):**
    ```bash
-   # Bind to all interfaces (including Tailscale)
-   HOST=0.0.0.0
+   # Bind to your Tailscale IP (most secure)
+   HOST=100.101.102.103  # Replace with your actual Tailscale IP
 
-   # Allow your Tailscale IP (get it with: tailscale ip -4)
-   # Replace 100.101.102.103 with YOUR actual Tailscale IP
+   # Allow connections from Tailscale network
    ALLOWED_ORIGINS=http://100.101.102.103:8001,http://localhost:8001
 
    # Optional: Set ports if defaults conflict
@@ -159,29 +170,30 @@ Enable in Tailscale admin console → DNS settings → MagicDNS.
    FRONTEND_PORT=8001
    ```
 
-3. **Save and exit** (Ctrl+O, Enter, Ctrl+X in nano)
+4. **Save and exit** (Ctrl+O, Enter, Ctrl+X in nano)
 
-**Quick setup (automated):**
+**Quick manual setup (one command):**
 ```bash
 cd claude-on-the-go
-echo "HOST=0.0.0.0" >> .env
-echo "ALLOWED_ORIGINS=http://$(tailscale ip -4):8001,http://localhost:8001" >> .env
+TAILSCALE_IP=$(tailscale ip -4)
+echo "HOST=$TAILSCALE_IP" >> .env
+echo "ALLOWED_ORIGINS=http://$TAILSCALE_IP:8001,http://localhost:8001" >> .env
 ```
 
-**Security Note:** `HOST=0.0.0.0` allows connections from any interface. This is safe when using Tailscale because:
-- Tailscale provides end-to-end encryption (WireGuard)
-- Only devices on your Tailscale network can connect
-- SSH authentication provides additional security layer
+**Security Note:** Binding to your specific Tailscale IP (instead of `0.0.0.0`) provides the best security:
+- ✅ **Only Tailscale network can connect** - No exposure to other interfaces
+- ✅ **Defense in depth** - Even if firewall misconfigured, only Tailscale access works
+- ✅ **Clear intent** - Explicitly specifies which network interface to use
 
-**Alternative (More Restrictive):** Bind only to Tailscale interface:
+**Alternative (Less Secure):** Bind to all interfaces:
 ```bash
-# Get your Tailscale IP
-tailscale ip -4
-# Example output: 100.101.102.103
+# Only use if you need to bind to multiple interfaces
+HOST=0.0.0.0  # Allows connections from ANY network interface
 
-# In .env, use your specific Tailscale IP:
-HOST=100.101.102.103
-ALLOWED_ORIGINS=http://100.101.102.103:8001
+# Security considerations:
+# - Exposes service to all network interfaces (WiFi, Ethernet, VPN)
+# - Relies solely on ALLOWED_ORIGINS for access control
+# - Use only if you understand the security implications
 ```
 
 ### Step 4: Using Claude via Remote Access
@@ -212,8 +224,8 @@ If you want to use the browser-based UI remotely:
    cd claude-on-the-go
    ./start.sh
 
-   # Verify it's listening on all interfaces:
-   # Look for "Uvicorn running on http://0.0.0.0:8000"
+   # Verify it's listening on your Tailscale IP:
+   # Look for "Uvicorn running on http://100.101.102.103:8000"
    ```
 
 3. **Access from your phone's browser:**
@@ -408,13 +420,14 @@ Real-world testing on 3G network with 29% packet loss:
    cd claude-on-the-go
    cat .env | grep -E "HOST|ALLOWED_ORIGINS"
 
-   # Should show:
-   # HOST=0.0.0.0
+   # Should show (with your actual Tailscale IP):
+   # HOST=100.101.102.103
    # ALLOWED_ORIGINS=http://100.101.102.103:8001,...
 
    # If missing or wrong, fix it:
-   echo "HOST=0.0.0.0" >> .env
-   echo "ALLOWED_ORIGINS=http://$(tailscale ip -4):8001,http://localhost:8001" >> .env
+   TAILSCALE_IP=$(tailscale ip -4)
+   echo "HOST=$TAILSCALE_IP" >> .env
+   echo "ALLOWED_ORIGINS=http://$TAILSCALE_IP:8001,http://localhost:8001" >> .env
 
    # Then restart the server:
    ./stop.sh && ./start.sh
