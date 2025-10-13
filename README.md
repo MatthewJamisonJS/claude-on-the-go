@@ -1,69 +1,56 @@
-# Claude-on-the-go
+# claude-on-the-go
 
-[![CI](https://github.com/MatthewJamisonJS/claude-on-the-go/actions/workflows/ci.yml/badge.svg)](https://github.com/MatthewJamisonJS/claude-on-the-go/actions/workflows/ci.yml)
-[![Security](https://img.shields.io/badge/security-actively%20maintained-brightgreen)]()
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)]()
-
-> Control your Mac's `claude` CLI from your phone. Because sometimes you just want to code from the couch.
+Control your Mac's `claude` CLI from your phone. Because sometimes you just want to code from the couch.
 
 Use Claude on your iPhone, Android, or any device with a browser - while your Mac does the heavy lifting. No cloud sync, no data leaks, just your local network keeping things fast and private.
 
-## 🆕 Latest Improvements (v1.2)
-
-Three major features just landed to make your mobile Claude experience even better:
-
-## 🆙 Upgrading to v1.2
-
-Already have claude-on-the-go? Update to get the latest fixes:
-
-```bash
-cd claude-on-the-go
-git pull origin main
-./install.sh  # Reinstall dependencies (handles any new requirements)
-```
-
-That's it! Restart with `./start.sh` to enjoy the new features.
-
----
-
-**📲 Progressive Web App (PWA)**
-- Install directly to your home screen like a native app
-- Works offline with intelligent caching
-- Full-screen experience without browser chrome
-- See [docs/PWA_IMPLEMENTATION.md](docs/PWA_IMPLEMENTATION.md) for details
-
-**🚀 Seamless Mobile Reconnection**
-- Beautiful rocket launch screen during reconnection
-- Progressive status messages: "Launching..." → "Starting Claude..." → Error detection
-- No more black screen bugs - overlay stays visible until Claude responds
-- 15-second timeout with helpful error messages
-- Video-verified smooth reconnection on iPhone Safari
-
-**📦 Easy Installation**
-- Now available via pip: `pip install claude-on-the-go`
-- Complete CLI with commands: start, stop, status, logs, qr
-- Professional packaging with all dependencies included
-- See [docs/INSTALLATION.md](docs/INSTALLATION.md) for all install options
-
----
-
-
-
-## 📱 What Is This?
-
 claude-on-the-go lets you use the [Claude Code CLI](https://claude.ai/download) from your mobile device. Your Mac runs the `claude` process, and your phone displays the terminal over WiFi.
 
-**Perfect for:**
+Perfect for:
 - 🛏️ Coding from bed without lugging your laptop
 - ⚡ Quick fixes while away from your desk
 - 🎉 Showing off Claude to friends on your phone
 - 🎨 Actually using that sweet terminal theme you spent hours configuring😅
 
----
+## Quick Start
 
-## 🚀 Quick Start
+### Local Network (Same WiFi)
 
-### ⚙️ One-Command Installation
+```bash
+git clone https://github.com/MatthewJamisonJS/claude-on-the-go.git
+cd claude-on-the-go
+./install.sh
+./start.sh
+```
+
+📲 Scan the QR code with your phone's camera → instant access!
+
+### Remote Access (From Anywhere)
+
+```bash
+# One-time setup (2 minutes)
+./scripts/tailscale-setup.sh
+
+# From your phone's terminal app (Blink Shell, Termius, iSH)
+ssh your-username@100.101.102.103
+claude "help me refactor this code"
+```
+
+Both methods work independently - pick what fits your situation.
+
+## Requirements
+
+🖥️ **Mac/Linux:**
+- 🐍 Python 3.8+
+- 🤖 [Claude Code CLI](https://claude.ai/download) installed
+- 📡 Same WiFi network for Mac and phone (local access)
+
+📱 **Mobile Device:**
+- 🌐 Any modern browser (Safari, Chrome, Firefox, etc.)
+- 📡 Same WiFi network as your Mac (local access)
+- OR a terminal app like [Blink Shell](https://blink.sh/), [Termius](https://termius.com/), or [iSH](https://ish.app/) (remote access)
+
+## Installation
 
 ```bash
 git clone https://github.com/MatthewJamisonJS/claude-on-the-go.git
@@ -78,7 +65,9 @@ The installer will:
 - 🔒 Run security checks
 - ⚙️ Create configuration file
 
-### 🎬 Launch
+## Usage
+
+### Local WiFi Access
 
 ```bash
 ./start.sh
@@ -86,20 +75,46 @@ The installer will:
 
 📲 You'll see a beautiful QR code - scan it with your phone's camera and you're connected!
 
-## 📋 Requirements
+### Remote Access Setup
 
-**🖥️ Mac/Linux:**
-- 🐍 Python 3.8+
-- 🤖 [Claude Code CLI](https://claude.ai/download) installed
-- 📡 Same WiFi network for Mac and phone
+Want to access your Mac's `claude` CLI when you're NOT on the same WiFi? See [Remote Access Guide](docs/REMOTE_ACCESS.md) for detailed instructions.
 
-**📱 Mobile Device:**
-- 🌐 Any modern browser (Safari, Chrome, Firefox, etc.)
-- 📡 Same WiFi network as your Mac
+**Quick version:**
 
-## ✨ Features
+1. **On your Mac (one-time setup):**
+   ```bash
+   # Automated setup
+   ./scripts/tailscale-setup.sh
 
-### 🔒 Security First
+   # Or manual setup
+   brew install tailscale
+   sudo systemsetup -setremotelogin on
+   sudo tailscale up
+   tailscale ip -4  # Note this IP
+   ```
+
+2. **On your iPhone:**
+   - Install Tailscale app from App Store
+   - Login with same account as Mac
+   - Install a terminal app (Blink Shell recommended)
+
+3. **Connect:**
+   ```bash
+   ssh your-mac-username@100.101.102.103
+   claude "what's the weather in Tokyo?"
+   ```
+
+**When to use what:**
+
+| Scenario | Method | Why |
+|----------|--------|-----|
+| Same WiFi, want browser UI | Local WebSocket (current setup) | Fastest, QR code convenience |
+| Away from home, need access | SSH + Tailscale | Works anywhere, no port forwarding |
+| Unstable network (train/plane) | `mosh` over Tailscale | Survives connection drops |
+
+## Features
+
+### Security
 - 🚦 Rate limiting to prevent DoS attacks (10 msg/sec, 100KB/sec)
 - ✅ Input validation and sanitization
 - 🛡️ Content Security Policy (CSP) headers
@@ -107,27 +122,26 @@ The installer will:
 - 🎫 Optional token authentication
 - 🚫 No hardcoded IPs or ports
 
-### 💾 Session Persistence
+### Reliability
 - 🔄 Sessions survive disconnections and reconnect seamlessly
 - 🆔 UUID-based session IDs with 1-hour timeout
 - 🧹 Automatic session cleanup
 - ⏮️ Resume coding exactly where you left off
 
-### 📋 Bidirectional Clipboard Sync
+### Convenience
 - 🖥️→📱 Copy on Mac → automatically syncs to phone
 - 📱→🖥️ Copy on phone → automatically syncs to Mac
 - ⚡ Configurable sync interval (default 1 second)
 - 🔄 Content hashing prevents sync loops
 - ⚙️ Can be disabled via config
 
-### 🖥️ Universal Terminal Support
-
+### Terminal Theme Support
 Fully implemented parsers:
-- **✅ Ghostty** - Complete theme and font parsing
-- **✅ iTerm2** - Binary plist with RGB color extraction
-- **✅ Alacritty** - YAML config with multiple file support
-- **✅ Kitty** - Key-value config with include directives
-- **✅ Terminal.app** - NSColor/NSFont parsing (best-effort)
+- ✅ Ghostty - Complete theme and font parsing
+- ✅ iTerm2 - Binary plist with RGB color extraction
+- ✅ Alacritty - YAML config with multiple file support
+- ✅ Kitty - Key-value config with include directives
+- ✅ Terminal.app - NSColor/NSFont parsing (best-effort)
 
 Partial support (default theme fallback):
 - ⏳ Warp
@@ -136,7 +150,7 @@ Partial support (default theme fallback):
 
 🎨 Can't find your terminal? Uses a clean default theme.
 
-### 📱 Mobile Optimized
+### Mobile Optimizations
 - 📐 Responsive terminal sizing
 - 📲 iOS safe area support (handles notch/home indicator)
 - 🌊 Smooth scrolling with momentum
@@ -144,41 +158,53 @@ Partial support (default theme fallback):
 - 🌍 Works on ANY phone browser
 - 📋 Real-time clipboard sync with your Mac
 
-### 🏭 Production Ready
+### Stability Testing
 - ⏱️ 60-minute stability testing with live metrics
 - 🔍 Memory leak detection and monitoring
 - 📊 CPU and latency tracking
 - 🚨 Error rate monitoring
 - 📈 Stability scoring (90+/100 passing criteria)
 
-## How It Works
+## Architecture
 
 ```
-┌─────────────────┐         WiFi         ┌─────────────────┐
-│  Your iPhone    │◄──────────────────────│  Your Mac       │
+┌─────────────────┐ WiFi ┌─────────────────┐
+│ Your iPhone     │◄──────────────────────│ Your Mac        │
 │                 │                       │                 │
-│  [Safari/Chrome]│    WebSocket (8000)   │  Claude Process │
-│  Frontend (8001)│◄──────────────────────│  Backend (8000) │
+│ [Safari/Chrome] │ WebSocket (8000)      │ Claude Process  │
+│ Frontend (8001) │◄──────────────────────│ Backend (8000)  │
 │                 │                       │                 │
-│  xterm.js       │                       │  pexpect + PTY  │
-│  renders        │                       │  controls       │
-│  terminal       │                       │  claude CLI     │
+│ xterm.js        │                       │ pexpect + PTY   │
+│ renders         │                       │ controls        │
+│ terminal        │                       │ claude CLI      │
 └─────────────────┘                       └─────────────────┘
+
+Remote Access (SSH + Tailscale):
+┌─────────────────┐       ┌─────────────────┐
+│ iPhone Terminal │──SSH──│ Your Mac        │
+│ (Blink/Termius) │Tailscale│ SSH Server    │
+│                 │ VPN   │ claude CLI      │
+└─────────────────┘       └─────────────────┘
 ```
 
-1. **Backend** (Python + FastAPI) spawns `claude` CLI
-2. **Frontend** (HTML + xterm.js) renders terminal
-3. **WebSocket** streams I/O between them
-4. **mDNS** lets you use `.local` domains (no IP addresses!)
+- Backend (Python + FastAPI) spawns `claude` CLI
+- Frontend (HTML + xterm.js) renders terminal
+- WebSocket streams I/O between them
+- mDNS lets you use `.local` domains (no IP addresses!)
+- **OR** bypass the stack entirely with SSH over Tailscale for remote access
 
-## Project Structure
+### Project Structure
 
-- `legacy/` - v1.0 architecture (frozen, maintained for compatibility)
-- `core/` - Business logic (PTY manager, session store, config)
-- `server/` - FastAPI WebSocket + REST API
-- `client/` - Modern web client + PWA
-- `integrations/` - Notifications, Tailscale, QR codes
-- `cli/` - Command-line interface
+```
+legacy/         - v1.0 architecture (frozen, maintained for compatibility)
+core/           - Business logic (PTY manager, session store, config)
+server/         - FastAPI WebSocket + REST API
+client/         - Modern web client + PWA
+integrations/   - Notifications, Tailscale, QR codes
+cli/            - Command-line interface
+docs/           - Documentation
+scripts/        - Setup and utility scripts
+```
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed documentation.
 
@@ -188,46 +214,45 @@ Edit `.env` to customize (all optional):
 
 ```bash
 # Security
-ENABLE_AUTH=true                # Require token authentication
-AUTH_TOKEN=your-secret-token    # Set your auth token
+ENABLE_AUTH=true           # Require token authentication
+AUTH_TOKEN=your-secret-token  # Set your auth token
 
 # Network
-BACKEND_PORT=8000               # Backend WebSocket port
-FRONTEND_PORT=8001              # Frontend HTTP port
+BACKEND_PORT=8000          # Backend WebSocket port
+FRONTEND_PORT=8001         # Frontend HTTP port
 
 # Rate Limiting
-RATE_LIMIT_MESSAGES=10          # Max messages per second
-RATE_LIMIT_BYTES=100000         # Max bytes per second
+RATE_LIMIT_MESSAGES=10     # Max messages per second
+RATE_LIMIT_BYTES=100000    # Max bytes per second
 
 # Logging
-LOG_LEVEL=INFO                  # DEBUG, INFO, WARNING, ERROR
-LOG_REDACTION=true              # Redact IPs/tokens from logs
+LOG_LEVEL=INFO             # DEBUG, INFO, WARNING, ERROR
+LOG_REDACTION=true         # Redact IPs/tokens from logs
 
 # Features
-ENABLE_CLIPBOARD_SYNC=true      # Enable clipboard synchronization
-CLIPBOARD_SYNC_INTERVAL=1.0     # Clipboard check interval (seconds)
+ENABLE_CLIPBOARD_SYNC=true # Enable clipboard synchronization
+CLIPBOARD_SYNC_INTERVAL=1.0 # Clipboard check interval (seconds)
 ```
 
-## 🔧 Troubleshooting
+## Troubleshooting
 
-### ❌ "Claude CLI not found"
-
+### Claude CLI Not Found?
 📥 Install it from [https://claude.ai/download](https://claude.ai/download)
 
-### 🚫 "Can't connect from phone"
+### Can't Connect from Phone?
+- ✅ Make sure you're on the same WiFi network
+- 🔗 Try the direct IP URL instead of `.local`
+- 🔥 Check firewall settings on your Mac
 
-1. ✅ Make sure you're on the same WiFi network
-2. 🔗 Try the direct IP URL instead of `.local`
-3. 🔥 Check firewall settings on your Mac
-
-### 🎨 "Terminal looks weird"
-
+### Terminal Theme Not Detected?
 🔍 Your terminal config wasn't detected. To add support:
-1. 📖 Check `docs/ADDING_TERMINALS.md`
-2. 🎯 Or just use the default theme (it's pretty good!)
+- 📖 Check `docs/ADDING_TERMINALS.md`
+- 🎯 Or just use the default theme (it's pretty good!)
 
-### ⚠️ "Connection keeps dropping"
+### Remote Access Not Working?
+See [docs/REMOTE_ACCESS.md](docs/REMOTE_ACCESS.md) for detailed troubleshooting.
 
+### Logs
 📝 Check `backend.log` and `frontend.log` for errors:
 
 ```bash
@@ -237,13 +262,14 @@ tail -f frontend.log
 
 ## Documentation
 
-- `docs/SECURITY.md` - Security policy and best practices
-- `docs/ADDING_TERMINALS.md` - How to add new terminal parsers
-- `docs/LESSONS_LEARNED.md` - Technical deep dive
+- [docs/SECURITY.md](docs/SECURITY.md) - Security policy and best practices
+- [docs/REMOTE_ACCESS.md](docs/REMOTE_ACCESS.md) - Remote access setup and architecture
+- [docs/ADDING_TERMINALS.md](docs/ADDING_TERMINALS.md) - How to add new terminal parsers
+- [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md) - Technical deep dive
 
-## Architecture Highlights
+## Technical Details
 
-**Backend:**
+### Backend
 - FastAPI with native WebSockets
 - Pexpect for PTY control
 - Watermark flow control (pause at 100KB, resume at 10KB)
@@ -252,14 +278,14 @@ tail -f frontend.log
 - Session persistence with UUID-based IDs
 - Clipboard monitoring with change detection (pbcopy/pbpaste)
 
-**Frontend:**
+### Frontend
 - Xterm.js 5.3+
 - DOM renderer on mobile (better ANSI support)
 - Canvas renderer on desktop (better performance)
 - Exponential backoff reconnection (1s→30s with jitter)
 - Auto-reconnects to existing sessions
 
-**Security:**
+### Security
 - Token bucket rate limiting (10 msg/sec, 100KB/sec)
 - Input size limits (10KB per message)
 - Terminal size validation (1-500 rows/cols)
@@ -267,7 +293,7 @@ tail -f frontend.log
 - Constant-time auth token comparison
 - Log redaction for IPs, tokens, emails
 
-**Terminal Parsers:**
+### Terminal Parsers
 - Ghostty: Key-value config parsing
 - iTerm2: Binary plist with RGB float conversion
 - Alacritty: YAML config with multi-file support
@@ -282,36 +308,23 @@ PRs welcome! Especially for:
 - Documentation improvements
 - Performance optimizations
 
-Please read `SECURITY.md` before contributing.
-
-## Code of Conduct
-
-We are committed to providing a welcoming and inclusive environment. Please read our [Code of Conduct](CODE_OF_CONDUCT.md) before contributing. All community members are expected to abide by these guidelines.
-
-To report violations, please see the reporting instructions in the Code of Conduct.
+Please read [SECURITY.md](SECURITY.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before contributing.
 
 ## License
 
-MIT License - see `LICENSE` file
+MIT License - see [LICENSE](LICENSE) file
 
-Built for vibecoders who want Claude in their pocket.
+## Philosophy
 
-## Acknowledgments
-
-- [Anthropic](https://anthropic.com) for Claude
-- [xterm.js](https://xtermjs.org/) for terminal emulation
-- [FastAPI](https://fastapi.tiangolo.com/) for the web framework
+Built for developers who want Claude in their pocket without compromising on security or control. Read more about the [project philosophy](docs/REMOTE_ACCESS.md#for-contributors-why-we-dont-build-this) and why we recommend SSH + Tailscale for remote access instead of exposing WebSocket servers to the internet.
 
 ---
 
-## Questions or Issues?
+Found a bug or have a question?
+**Open an issue:** https://github.com/MatthewJamisonJS/claude-on-the-go/issues
 
-**Found a bug or have a question?**
-Open an issue: https://github.com/MatthewJamisonJS/claude-on-the-go/issues
+Security concern?
+**Report privately:** https://github.com/MatthewJamisonJS/claude-on-the-go/security/advisories/new
 
-**Security concern?**
-Report privately: https://github.com/MatthewJamisonJS/claude-on-the-go/security/advisories/new
-(This creates a private report that only maintainers can see)
-
-**Want to add a terminal parser?**
-Check out: `docs/ADDING_TERMINALS.md`
+Want to add a terminal parser?
+**Check out:** [docs/ADDING_TERMINALS.md](docs/ADDING_TERMINALS.md)
