@@ -38,6 +38,10 @@ claude "help me refactor this code"
 
 Both methods work independently - pick what fits your situation.
 
+## What's New in v1.3
+
+**Remote Access Option:** Connect from anywhere using SSH + Tailscale - no port forwarding or cloud services needed. Run `./scripts/tailscale-setup.sh` for automated setup with daemon verification and error recovery. Complements the existing WebSocket approach: use local WiFi (WebSocket) for fastest latency when home, SSH + Tailscale when away. **Comparison:** WebSocket = 5-15ms latency, browser-based, same WiFi only | SSH+Tailscale = 20-50ms latency, works anywhere, survives network roaming, zero maintenance.
+
 ## Requirements
 
 🖥️ **Mac/Linux:**
