@@ -49,10 +49,17 @@ fi
 print_header "claude-on-the-go Remote Access Setup"
 
 echo "This script will set up remote access to your Mac/Linux machine using SSH + Tailscale."
-echo "It will:"
+echo ""
+echo "What it does:"
 echo "  1. Install Tailscale (if not already installed)"
 echo "  2. Enable SSH server"
-echo "  3. Start Tailscale and get your connection details"
+echo "  3. Start Tailscale daemon (with verification)"
+echo "  4. Connect to Tailscale network (authentication required)"
+echo "  5. Display your SSH connection details"
+echo ""
+echo "${YELLOW}Note:${NC} You may be prompted to:"
+echo "  • Authenticate in your browser (first-time Tailscale setup)"
+echo "  • Enter your sudo password (for system changes)"
 echo ""
 read -p "Continue? (y/n) " -n 1 -r
 echo
@@ -138,24 +145,33 @@ if [[ "$OS" == "macos" ]]; then
     if [[ "$DAEMON_STATUS" == "error" ]]; then
         print_warning "Tailscale daemon is in error state, restarting..."
         brew services restart tailscale
-        sleep 3
-    elif [[ "$DAEMON_STATUS" != "started" ]]; then
+        sleep 5
+    elif [[ "$DAEMON_STATUS" == "started" ]]; then
+        print_success "Tailscale daemon is already running"
+    else
+        # Status is "none" or other - need to start it
         print_info "Starting Tailscale daemon..."
         brew services start tailscale
-        sleep 3
-    else
-        print_success "Tailscale daemon is already running"
+        sleep 5  # Give it time to fully start
     fi
 
-    # Verify daemon is now running
-    DAEMON_STATUS=$(brew services list | grep tailscale | awk '{print $2}')
-    if [[ "$DAEMON_STATUS" == "started" ]]; then
-        print_success "Tailscale daemon is running"
-    else
-        print_error "Failed to start Tailscale daemon (status: $DAEMON_STATUS)"
-        print_info "Try manually: brew services restart tailscale"
-        exit 1
-    fi
+    # Verify daemon is now running by testing actual connectivity
+    print_info "Verifying Tailscale daemon..."
+    for i in {1..5}; do
+        if tailscale status &>/dev/null; then
+            print_success "Tailscale daemon is responding"
+            break
+        else
+            if [ $i -eq 5 ]; then
+                print_error "Tailscale daemon not responding after 5 attempts"
+                print_info "Current status: $(brew services list | grep tailscale | awk '{print $2}')"
+                print_info "Try manually: brew services restart tailscale && tailscale status"
+                exit 1
+            fi
+            print_info "Waiting for daemon to respond... (attempt $i/5)"
+            sleep 2
+        fi
+    done
 elif [[ "$OS" == "linux" ]]; then
     if ! systemctl is-active --quiet tailscaled; then
         print_info "Starting Tailscale daemon..."
@@ -194,33 +210,42 @@ fi
 # Get Tailscale information
 print_header "Step 4: Connection Details"
 
-TAILSCALE_IP=$(tailscale ip -4 2>&1 || echo "Unable to get IP")
+print_info "Retrieving Tailscale IP address..."
+
+# Try multiple times with backoff
+TAILSCALE_IP=""
+for i in {1..3}; do
+    TAILSCALE_IP=$(tailscale ip -4 2>&1 || echo "")
+
+    # Check if we got a valid IP (starts with 100.)
+    if [[ "$TAILSCALE_IP" =~ ^100\. ]]; then
+        print_success "Got Tailscale IP: $TAILSCALE_IP"
+        break
+    fi
+
+    if [ $i -eq 3 ]; then
+        print_error "Failed to get Tailscale IP address after 3 attempts"
+        print_info "Daemon appears to be running, but no IP assigned yet."
+        echo ""
+        print_info "This usually means you need to authenticate with Tailscale."
+        print_info "Run this command to authenticate:"
+        echo ""
+        echo "  ${BLUE}sudo tailscale up${NC}"
+        echo ""
+        print_info "Then re-run this script to get your connection details."
+        echo ""
+        print_info "Already authenticated? Check Tailscale status:"
+        echo "  ${BLUE}tailscale status${NC}"
+        echo ""
+        exit 1
+    fi
+
+    print_info "Waiting for IP assignment... (attempt $i/3)"
+    sleep 3
+done
+
 TAILSCALE_HOSTNAME=$(hostname | tr '[:upper:]' '[:lower:]')
 CURRENT_USER=$(whoami)
-
-if [[ "$TAILSCALE_IP" == "Unable to get IP" ]] || [[ "$TAILSCALE_IP" == *"Failed"* ]] || [[ "$TAILSCALE_IP" == *"not running"* ]]; then
-    print_error "Failed to get Tailscale IP address"
-    echo ""
-    print_info "Troubleshooting steps:"
-    echo ""
-    if [[ "$OS" == "macos" ]]; then
-        echo "  1. Check daemon: ${BLUE}brew services list | grep tailscale${NC}"
-        echo "  2. Start daemon: ${BLUE}brew services start tailscale${NC}"
-        echo "  3. Check status: ${BLUE}tailscale status${NC}"
-        echo "  4. Get IP: ${BLUE}tailscale ip -4${NC}"
-    else
-        echo "  1. Check daemon: ${BLUE}sudo systemctl status tailscaled${NC}"
-        echo "  2. Start daemon: ${BLUE}sudo systemctl start tailscaled${NC}"
-        echo "  3. Check status: ${BLUE}tailscale status${NC}"
-        echo "  4. Get IP: ${BLUE}tailscale ip -4${NC}"
-    fi
-    echo ""
-    print_info "If the daemon is running but you still can't get an IP:"
-    echo "  - Try authenticating: ${BLUE}sudo tailscale up${NC}"
-    echo "  - Check your Tailscale account: ${BLUE}https://login.tailscale.com/admin${NC}"
-    echo ""
-    exit 1
-fi
 
 print_success "Setup complete!"
 echo ""

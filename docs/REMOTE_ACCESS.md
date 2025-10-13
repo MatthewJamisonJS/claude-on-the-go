@@ -28,10 +28,16 @@ cd claude-on-the-go
 ```
 
 The script will:
-- Install Tailscale via Homebrew
+- Install Tailscale via Homebrew (if needed)
+- Start Tailscale daemon (with verification)
 - Enable SSH (Remote Login)
-- Start Tailscale and prompt you to login
-- Display your Tailscale IP address
+- Connect to Tailscale network (authentication in browser)
+- Display your SSH connection details
+
+**What to expect:**
+- Browser will open for Tailscale authentication (first time only)
+- You'll be prompted for your Mac password (for SSH enable)
+- Takes ~2 minutes total
 
 **Manual:**
 
@@ -39,14 +45,18 @@ The script will:
 # 1. Install Tailscale
 brew install tailscale
 
-# 2. Enable SSH
+# 2. Start Tailscale daemon
+brew services start tailscale
+sleep 3  # Wait for daemon to start
+
+# 3. Enable SSH
 sudo systemsetup -setremotelogin on
 
-# 3. Start Tailscale
+# 4. Connect to Tailscale network
 sudo tailscale up
 # Login when browser opens (use Google/GitHub/Microsoft account)
 
-# 4. Get your Tailscale IP
+# 5. Get your Tailscale IP
 tailscale ip -4
 # Example output: 100.101.102.103
 ```
@@ -280,22 +290,30 @@ Real-world testing on 3G network with 29% packet loss:
 
 ### Tailscale daemon not starting (macOS)
 
-**Symptom:** Script says "Tailscale daemon is in error state" or `tailscale status` shows "not running"
+**Symptom:** `tailscale status` shows "not running" or "Failed to connect to local Tailscale daemon"
 
 **Check daemon status:**
 ```bash
 brew services list | grep tailscale
-# May show "error" or "none" instead of "started"
+# May show "none", "error", or "started"
 ```
 
 **Common fixes:**
 
-**Option 1: Restart via Homebrew services**
+**Option 1: Start via Homebrew services (most common)**
 ```bash
+# If status is "none" (daemon never started)
+brew services start tailscale
+sleep 5
+tailscale status
+
+# If status is "error" (daemon crashed)
 brew services restart tailscale
-sleep 3
+sleep 5
 tailscale status
 ```
+
+**Note:** The automated setup script (`./scripts/tailscale-setup.sh`) handles this automatically with verification loops!
 
 **Option 2: Reinstall Tailscale completely**
 ```bash
@@ -303,7 +321,7 @@ brew services stop tailscale
 brew uninstall tailscale
 brew install tailscale
 brew services start tailscale
-sleep 3
+sleep 5
 sudo tailscale up
 ```
 
