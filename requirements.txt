@@ -10,7 +10,7 @@ httpx==0.28.1  # For push notifications (Pushover, ntfy, Telegram)
 
 # Build dependencies
 packaging>=24.0  # Required by twine and modern build tools
-setuptools<81    # Suppress pkg_resources deprecation warnings until ecosystem migrates
+setuptools<83    # Suppress pkg_resources deprecation warnings until ecosystem migrates
 
 # Security Tools
 bandit==1.8.6    # Static security analysis
